@@ -1,17 +1,23 @@
 <!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
-**Solo AI Software Company**
+**Solo AI Software Company v2.0**
 
-A fully autonomous AI software factory for a single owner. The owner describes a software idea in plain English via chat, and a team of specialised AI agents handles every downstream step — PRD writing, architecture, code generation, code review, QA, DevOps, deployment, and invoicing — with no manual coding required. The system runs on local Windows 11 hardware using a mix of local Ollama models and the Claude API.
+A fully autonomous AI software factory for a single owner, powered by opencode. The owner describes a software idea in plain English via opencode chat, and specialised AI agents handle every downstream step — PRD writing, architecture, code generation, code review, QA, DevOps, deployment, and BizDev (lead generation) — with minimal manual intervention.
 
 **Core Value:** The owner sends one chat message and receives production-ready, tested, deployed software — interrupted only at 3 explicit approval checkpoints.
+
+**NEW in v2.0:**
+- opencode replaces Claude Code as primary orchestrator
+- BizDev sector for active lead generation (Upwork, LinkedIn)
+- Obsidian integration for persistent memory
+- Hybrid routing (local Ollama + Claude API for judgment)
 
 ### Constraints
 
 - **RAM:** 20GB total — max ~2.5GB per local model; one model loaded at a time; Docker + OS takes ~4GB
 - **CPU:** No GPU — all local inference on CPU; 3B models chosen for ~20-30 tok/s speed
-- **API cost:** Claude API only (already budgeted); no additional cloud model APIs
+- **API cost:** Claude API only for high-level judgment; local Ollama for bulk work
 - **Platform:** Windows 11 with Docker Desktop + WSL2 — Linux install commands won't work natively
 - **Concurrency:** Max 2 Celery workers to stay within RAM budget
 <!-- GSD:project-end -->
@@ -41,9 +47,10 @@ A fully autonomous AI software factory for a single owner. The owner describes a
 ## Ollama Model Availability (confirmed on public registry)
 | Model key | Ollama tag | Size (Q4) | Status |
 |---|---|---|---|
-| Engineer + Reviewer | `qwen3:3b` | ~2.0 GB | ✅ Confirmed available |
-| PRD / QA / DevOps | `phi4-mini` | ~2.5 GB | ✅ Confirmed available |
-| Biz / Finance / Fallback | `smollm3:3b` | ~1.9 GB | ✅ Confirmed available |
+| Code Write | `qwen3:3b` | ~2.0 GB | ✅ Primary code |
+| Code Review | `gemma:2b` | ~1.5 GB | ✅ Bug detection |
+| PRD / QA / DevOps | `phi4-mini` | ~2.5 GB | ✅ Product tasks |
+| Biz / Fallback | `smollm3:3b` | ~1.9 GB | ✅ Marketing |
 ## Structured Tool-Use with Anthropic SDK
 # Extract tool_use blocks only:
 ## Ollama Model Swap Pattern
@@ -75,7 +82,71 @@ Conventions not yet established. Will populate as patterns emerge during develop
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 ## Architecture
 
-Architecture not yet mapped. Follow existing patterns found in the codebase.
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    SOLO AI COMPANY v2.0                    │
+│                     opencode Interface                  │
+└─────────────────────┬───────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│              FASTAPI ORCHESTRATOR (:8000)           │
+│  /projects  /checkpoints  /tasks  /bizdev  /chat   │
+│  - RAM Watchdog (pause at 17GB, resume at 14GB)       │
+│  - Obsidian vault sync                           │
+└─────────────────────┬───────────────────────────────────┘
+                              │
+           ┌──────────────┼──────────────┐
+           ▼              ▼              ▼
+    ┌──────────┐   ┌──────────┐   ┌──────────┐
+    │  REDIS   │   │ CELERY   │   │ NEXT.JS  │
+    │ Broker   │   │ Worker  │   │ Portal  │
+    └────┬─────┘   └────┬─────┘   └──────────┘
+         │             │
+         ▼             ▼
+    ┌────────────────────────────────────────┐
+    │          OLLAMA MODELS                  │
+    │  qwen3:3b  │  phi4-mini  │ smollm3:3b │
+    │  (code)   │  (PRD/QA)   │ (marketing)│
+    └────────────────────────────────────────┘
+```
+
+### Components
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| FastAPI | orchestrator/ | REST API, routing, storage |
+| Celery | worker/ | Async task queue |
+| Ollama | ollama_client/ | Local LLM inference |
+| Next.js | portal/ | Project status portal |
+| Obsidian | orchestrator/services/memory.py | Persistent memory |
+
+### API Endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| POST /projects | Create new project |
+| GET /projects | List projects |
+| GET /projects/{slug} | Project status |
+| GET /checkpoints | Pending approvals |
+| POST /checkpoints/{slug}/{cp} | Approve/reject |
+| POST /bizdev/search | Scrape jobs |
+| GET /bizdev/leads | View leads |
+| POST /bizdev/proposal | Generate proposal |
+| POST /chat | opencode chat interface |
+| GET /health | System status |
+
+### Model Routing
+
+| Task Type | Model | Used For |
+|----------|-------|---------|
+| code_write | qwen3:3b | Code generation |
+| code_review | qwen3:3b | Code review |
+| prd | phi4-mini | PRD generation |
+| qa | phi4-mini | Test generation |
+| devops | phi4-mini | Dockerfile/CI |
+| marketing | smollm3:3b | Proposals, content |
+| reasoning | claude | Complex decisions |
 <!-- GSD:architecture-end -->
 
 <!-- GSD:workflow-start source:GSD defaults -->

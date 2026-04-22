@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r /app/worker/requirements.txt
 
 COPY worker /app/worker
 COPY ollama_client /app/ollama_client
+COPY agents /app/agents
 
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1

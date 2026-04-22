@@ -31,7 +31,14 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. GET /health returns a JSON object containing status, RAM usage in GB, active model, and queue depth
   3. The deterministic routing table resolves every task_type to a model_key without invoking any LLM
   4. The server refuses to start if .env is absent or APPROVAL_WEBHOOK_SECRET is missing
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Wave 0: pytest scaffold (conftest + 4 failing test files)
+- [ ] 01-02-PLAN.md — Wave 1: project skeleton + pydantic-settings secrets validation (ORCH-04)
+- [ ] 01-03-PLAN.md — Wave 1: routing table + Claude client wrapper (ORCH-01, ORCH-02)
+- [ ] 01-04-PLAN.md — Wave 2: FastAPI routes POST /chat + GET /health (ORCH-01, ORCH-02, ORCH-03)
+- [ ] 01-05-PLAN.md — Wave 3: human verification checkpoint
 
 ### Phase 2: Task Queue & Ollama
 **Goal**: Owner can enqueue agent tasks that survive crashes, respect RAM limits, and execute against the correct Ollama model without manual intervention.
@@ -106,7 +113,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/TBD | Not started | - |
+| 1. Foundation | 0/5 | Not started | - |
 | 2. Task Queue & Ollama | 0/TBD | Not started | - |
 | 3. Department Agents | 0/TBD | Not started | - |
 | 4. Pipeline & Checkpoints | 0/TBD | Not started | - |

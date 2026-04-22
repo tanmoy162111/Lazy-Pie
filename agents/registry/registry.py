@@ -219,69 +219,66 @@ class AgentRegistry:
             "overall_success_rate": total_completed / max(total_completed + total_failed, 1),
         }
 
+    def register_default_agents(self):
+        """Register default system agents."""
+        default_agents = [
+            Agent(
+                id="orchestrator-agent",
+                name="Orchestrator",
+                description="Main coordinator - manages workflow and assigns tasks",
+                capabilities=["coordinate", "plan", "delegate", "report"],
+                skills=["skill-orchestrator"],
+                model="phi4-mini",
+            ),
+            Agent(
+                id="coder-agent",
+                name="Coder",
+                description="Generates and implements code from specifications",
+                capabilities=["generate_code", "implement", "write_tests"],
+                skills=["skill-coder"],
+                model="qwen2.5:3b",
+            ),
+            Agent(
+                id="reviewer-agent",
+                name="Reviewer",
+                description="Reviews code for quality, bugs, and security",
+                capabilities=["review", "audit", "test"],
+                skills=["skill-reviewer"],
+                model="qwen2.5:3b",
+            ),
+            Agent(
+                id="research-agent",
+                name="Researcher",
+                description="Researches technologies, markets, and opportunities",
+                capabilities=["research", "analyze", "find_opportunities"],
+                skills=["skill-researcher"],
+                model="phi4-mini",
+            ),
+            Agent(
+                id="improver-agent",
+                name="Improver",
+                description="Improves skills and optimizes performance",
+                capabilities=["improve", "optimize", "test", "deploy"],
+                skills=["skill-improver"],
+                model="phi4-mini",
+            ),
+            Agent(
+                id="marketing-agent",
+                name="Marketing",
+                description="Creates proposals, social content, and client communications",
+                capabilities=["proposal", "marketing", "outreach"],
+                skills=["skill-marketing"],
+                model="smollm2:latest",
+            ),
+        ]
+
+        for agent in default_agents:
+            if self.get_agent(agent.id) is None:
+                self.register_agent(agent)
+
 
 # Global registry instance
 agent_registry = AgentRegistry()
 
-
-# Default agents
-def register_default_agents():
-    """Register default system agents."""
-    default_agents = [
-        Agent(
-            id="orchestrator-agent",
-            name="Orchestrator",
-            description="Main coordinator - manages workflow and assigns tasks",
-            capabilities=["coordinate", "plan", "delegate", "report"],
-            skills=["skill-orchestrator"],
-            model="phi4-mini",
-        ),
-        Agent(
-            id="coder-agent",
-            name="Coder",
-            description="Generates and implements code from specifications",
-            capabilities=["generate_code", "implement", "write_tests"],
-            skills=["skill-coder"],
-            model="qwen2.5:3b",
-        ),
-        Agent(
-            id="reviewer-agent",
-            name="Reviewer",
-            description="Reviews code for quality, bugs, and security",
-            capabilities=["review", "audit", "test"],
-            skills=["skill-reviewer"],
-            model="qwen2.5:3b",
-        ),
-        Agent(
-            id="research-agent",
-            name="Researcher",
-            description="Researches technologies, markets, and opportunities",
-            capabilities=["research", "analyze", "find_opportunities"],
-            skills=["skill-researcher"],
-            model="phi4-mini",
-        ),
-        Agent(
-            id="improver-agent",
-            name="Improver",
-            description="Improves skills and optimizes performance",
-            capabilities=["improve", "optimize", "test", "deploy"],
-            skills=["skill-improver"],
-            model="phi4-mini",
-        ),
-        Agent(
-            id="marketing-agent",
-            name="Marketing",
-            description="Creates proposals, social content, and client communications",
-            capabilities=["proposal", "marketing", "outreach"],
-            skills=["skill-marketing"],
-            model="smollm2:latest",
-        ),
-    ]
-
-    for agent in default_agents:
-        if agent_registry.get_agent(agent.id) is None:
-            agent_registry.register_agent(agent)
-
-
-# Auto-register on import
-register_default_agents()
+# Auto-register default agents
+agent_registry.register_default_agents()
