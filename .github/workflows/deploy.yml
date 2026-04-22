@@ -1,0 +1,45 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_slug:
+        description: 'Project slug to deploy'
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Deploy to production server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            cd /app/${{ github.event.inputs.project_slug }}
+            git pull origin main
+            docker compose down
+            docker compose up -d --build
+            docker system prune -f
+            
+      - name: Verify deployment
+        run: |
+          sleep 10
+          curl -f https://${{ secrets.DEPLOY_HOST }}/health || exit 1
+          
+      - name: Notify success
+        if: success()
+        run: |
+          echo "Deployment successful for ${{ github.event.inputs.project_slug }}"
+          
+      - name: Notify failure
+        if: failure()
+        run: |
+          echo "Deployment failed for ${{ github.event.inputs.project_slug }}"
