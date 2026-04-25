@@ -30,7 +30,6 @@ class BoardNotificationService:
     def __init__(self, session_factory=None):
         self._notifications = []
         self._notification_count = 0
-        self._pending_approvals = []
         self._session_factory = session_factory
     
     async def notify(
@@ -91,64 +90,84 @@ class BoardNotificationService:
     
     async def request_approval(
         self,
-        item_type: str,
-        item_id: int,
-        title: str,
-        summary: str
+        workflow_run_id: int,
+        gate_id: str,
+        payload: dict | None = None,
     ) -> dict:
-        approval_request = {
-            "id": item_id,
-            "type": item_type,
-            "title": title,
-            "summary": summary,
-            "status": "pending",
-            "requested_at": datetime.now(UTC).isoformat()
-        }
+        if self._session_factory is None:
+            raise RuntimeError("request_approval requires a session_factory")
 
-        if self._session_factory:
-            from db.schema import db_session, DirectiveRecord
-            with db_session(self._session_factory) as session:
-                record = DirectiveRecord(
-                    content=f"{title}\n\n{summary}",
-                    source=item_type,
-                    status="pending",
-                )
-                session.add(record)
-                session.flush()
-                approval_request["directive_id"] = record.id
+        from db.schema import WorkflowSignal, db_session
+        import json
 
-        self._pending_approvals.append(approval_request)
+        with db_session(self._session_factory) as session:
+            sig = WorkflowSignal(
+                workflow_run_id=workflow_run_id,
+                signal_type="approval",
+                gate_id=gate_id,
+                payload_json=json.dumps(payload or {}),
+                created_by="system",
+            )
+            session.add(sig)
 
         await self.notify(
             notification_type=NotificationType.APPROVAL,
-            title=f"{item_type.title()} Approval Needed",
-            content=f"{title}\n\n{summary}",
+            title="Approval Required",
+            content=f"Gate: {gate_id}",
             priority="high",
-            action_required=True
+            action_required=True,
         )
 
-        return approval_request
+        return {"gate_id": gate_id, "workflow_run_id": workflow_run_id}
 
-    async def approve(self, item_id: int, approved: bool = True) -> dict:
-        for approval in self._pending_approvals:
-            if approval["id"] == item_id:
-                approval["status"] = "approved" if approved else "rejected"
-                approval["processed_at"] = datetime.now(UTC).isoformat()
+    async def approve_item(self, gate_id: str, approved: bool = True) -> dict:
+        from db.schema import WorkflowSignal, WorkflowRun, AgentEvent, db_session
 
-                if self._session_factory and "directive_id" in approval:
-                    from db.schema import db_session, DirectiveRecord
-                    with db_session(self._session_factory) as session:
-                        record = session.get(DirectiveRecord, approval["directive_id"])
-                        if record:
-                            record.status = approval["status"]
-                            record.completed_at = datetime.now(UTC)
+        if self._session_factory is None:
+            return {"error": "no session_factory"}
 
-                return approval
+        with db_session(self._session_factory) as session:
+            sig = session.query(WorkflowSignal).filter_by(gate_id=gate_id).first()
+            if sig is None:
+                return {"error": "gate not found", "gate_id": gate_id}
 
-        return {"error": "Item not found", "item_id": item_id}
-    
+            now = datetime.now(UTC)
+            sig.consumed_at = now
+
+            wf = session.query(WorkflowRun).filter_by(id=sig.workflow_run_id).first()
+            if wf:
+                wf.state = "RUNNING" if approved else "CANCELLED"
+                wf.updated_at = now
+
+            event_type = "approval.granted" if approved else "approval.rejected"
+            session.add(AgentEvent(
+                agent_id="board",
+                event_type=event_type,
+                message=f"approval {gate_id}: {'granted' if approved else 'rejected'}",
+                event_metadata={"gate_id": gate_id},
+            ))
+
+        return {"gate_id": gate_id, "consumed_at": datetime.now(UTC).isoformat()}
+
     def get_pending_approvals(self) -> list[dict]:
-        return [a for a in self._pending_approvals if a["status"] == "pending"]
+        if self._session_factory is None:
+            return []
+        from db.schema import WorkflowSignal, db_session
+        import json
+        with db_session(self._session_factory) as session:
+            sigs = session.query(WorkflowSignal).filter(
+                WorkflowSignal.signal_type == "approval",
+                WorkflowSignal.consumed_at.is_(None),
+            ).all()
+            return [
+                {
+                    "gate_id": s.gate_id,
+                    "workflow_run_id": s.workflow_run_id,
+                    "payload": json.loads(s.payload_json or "{}"),
+                    "created_at": s.created_at.isoformat() if s.created_at else None,
+                }
+                for s in sigs
+            ]
     
     def get_unread_notifications(self) -> list[Notification]:
         return [n for n in self._notifications if n.read_at is None]
@@ -166,20 +185,11 @@ async def create_notification_service(session_factory=None) -> BoardNotification
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         service = await create_notification_service()
-        
-        request = await service.request_approval(
-            item_type="proposal",
-            item_id=1,
-            title="Build React Website",
-            summary="Budget: $2000, Timeline: 2 weeks"
-        )
-        
-        print(f"Approval request: {request}")
-        
-        result = await service.approve(1, approved=True)
-        print(f"Approval result: {result}")
-    
+
+        # request_approval now requires a session_factory and DB-backed workflow_run_id
+        print("BoardNotificationService loaded — use with a session_factory for approvals.")
+
     asyncio.run(main())

@@ -95,19 +95,33 @@ class TestFullIntegration:
         assert len(pending) > 0
     
     async def test_notification_flow(self):
-        service = await create_notification_service()
-        
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from db.schema import Base, WorkflowRun, db_session
+
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(engine)
+        sf = sessionmaker(bind=engine)
+
+        # Create a workflow run to associate the approval gate with
+        with db_session(sf) as s:
+            wf = WorkflowRun(workflow_type="proposal", state="AWAITING_APPROVAL", triggered_by="board")
+            s.add(wf)
+            s.flush()
+            wf_id = wf.id
+
+        service = await create_notification_service(session_factory=sf)
+
         request = await service.request_approval(
-            item_type="proposal",
-            item_id=1,
-            title="Build Website",
-            summary="Budget: $2000"
+            workflow_run_id=wf_id,
+            gate_id="gate_proposal_1",
+            payload={"title": "Build Website", "budget": "$2000"},
         )
-        
-        assert request["status"] == "pending"
-        
-        result = await service.approve(1, approved=True)
-        assert result["status"] == "approved"
+
+        assert request["gate_id"] == "gate_proposal_1"
+
+        result = await service.approve_item("gate_proposal_1", approved=True)
+        assert result["consumed_at"] is not None
     
     async def test_message_protocol(self):
         protocol = await create_message_protocol()
