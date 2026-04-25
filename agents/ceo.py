@@ -219,8 +219,18 @@ def create_ceo_graph(checkpointer=None):
     return workflow.compile(checkpointer=checkpointer)
 
 
-async def create_ceo_agent(session_factory=None) -> CEOAgent:
-    checkpointer = MemorySaver()
+async def create_ceo_agent(session_factory=None, db_path: str = "lazy_pie.db") -> "CEOAgent":
+    try:
+        import aiosqlite
+        from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+        conn = await aiosqlite.connect(db_path)
+        checkpointer = AsyncSqliteSaver(conn)
+    except ImportError:
+        logging.getLogger(__name__).warning(
+            "langgraph-checkpoint-sqlite not installed; falling back to MemorySaver"
+        )
+        checkpointer = MemorySaver()
+
     ceo = CEOAgent(checkpointer=checkpointer, session_factory=session_factory)
     create_ceo_graph(checkpointer=checkpointer)
     return ceo
