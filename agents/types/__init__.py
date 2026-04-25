@@ -1,1 +1,0 @@
-"""Agent type definitions."""

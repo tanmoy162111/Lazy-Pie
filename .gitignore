@@ -44,3 +44,22 @@ temp/
 
 # Git worktrees
 .worktrees/
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+
+# Checkpoints / runtime state
+checkpoints/
+state/
+messages/
+departments/
+
+# Env
+.env

@@ -1,1 +1,0 @@
-"""Communication hub module."""
