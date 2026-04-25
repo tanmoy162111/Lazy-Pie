@@ -146,13 +146,25 @@ async def test_resume_incomplete_workflows_requeues_tasks(orchestrator, db):
             state="PENDING",
             idempotency_key="key_lost_0",
         ))
+        session.add(TaskRun(
+            workflow_run_id=wf.id,
+            task_name="orphaned_step",
+            assignee_id="mock_agent",
+            state="RUNNING",
+            worker_id="dead_worker",
+            idempotency_key="key_orphaned_0",
+        ))
 
     await orchestrator.resume_incomplete_workflows()
 
     with db_session(db) as session:
         tasks = session.query(TaskRun).filter_by(workflow_run_id=wf.id).all()
         states = {t.task_name: t.state for t in tasks}
-        assert states["lost_step"] == "PENDING"  # still claimable
+        assert states["lost_step"] == "PENDING"      # was PENDING, stays PENDING
+        assert states["orphaned_step"] == "PENDING"  # was RUNNING, reset to PENDING
+        # Confirm worker_id was cleared
+        orphaned = session.query(TaskRun).filter_by(task_name="orphaned_step").first()
+        assert orphaned.worker_id is None
 
 
 @pytest.mark.asyncio

@@ -53,6 +53,7 @@ class CompanyOrchestrator:
     async def dispatch_next_task(self, workflow_run_id: int) -> TaskRun | None:
         worker_id = str(uuid.uuid4())
         with db_session(self._session_factory) as session:
+            # SQLite-specific: UPDATE...WHERE id=(SELECT...LIMIT 1) RETURNING id — atomic claim
             row = session.execute(
                 text(
                     "UPDATE task_runs SET state='RUNNING', worker_id=:wid, "
@@ -144,8 +145,9 @@ class CompanyOrchestrator:
                     TaskRun.workflow_run_id == wf.id,
                     TaskRun.state == "RUNNING",
                 ).update({"state": "PENDING", "worker_id": None, "worker_heartbeat": None})
+            workflow_count = len(incomplete)  # capture while inside session
 
-        logger.info(f"resume_incomplete_workflows: {len(incomplete)} workflows, {count} tasks re-queued")
+        logger.info(f"resume_incomplete_workflows: {workflow_count} workflows, {count} tasks re-queued")
 
     async def _call_llm(self, agent: BaseAgent, prompt: str) -> str:
         async with self._llm_semaphore:
@@ -163,9 +165,7 @@ class CompanyOrchestrator:
         from datetime import timedelta
         while True:
             await asyncio.sleep(check_interval)
-            cutoff_dt = datetime.fromtimestamp(
-                datetime.now(UTC).timestamp() - stale_threshold, tz=UTC
-            )
+            cutoff_dt = datetime.now(UTC) - timedelta(seconds=stale_threshold)
             try:
                 with db_session(self._session_factory) as session:
                     stale = session.query(TaskRun).filter(
