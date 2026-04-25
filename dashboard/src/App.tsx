@@ -2,6 +2,7 @@ import "./index.css";
 import CEOChat from "./components/CEOChat";
 import OrgChart from "./components/OrgChart";
 import ActivityLog from "./components/ActivityLog";
+import TaskBoard from "./components/TaskBoard";
 
 export default function App() {
   return (
@@ -17,7 +18,8 @@ export default function App() {
       <div className="flex flex-col">
         <div className="p-3 border-b border-slate-800 text-xs font-semibold text-slate-400 uppercase tracking-wider">Activity Log</div>
         <div className="h-1/2 overflow-hidden border-b border-slate-800"><ActivityLog /></div>
-        <div className="h-1/2 overflow-hidden" />
+        <div className="p-2 border-b border-slate-800 text-xs font-semibold text-slate-400 uppercase tracking-wider">Tasks</div>
+        <div className="flex-1 overflow-hidden"><TaskBoard /></div>
       </div>
     </div>
   );
