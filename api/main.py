@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from db.schema import init_db, prune_agent_events, get_session
 from sqlalchemy.orm import sessionmaker
+from api.routers.directives import router as directives_router
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +17,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.engine = engine
-        app.state.session_factory = session_factory
+        # Ensure state is set on startup (supplements eager init below)
         app.state.directive_queue = asyncio.Queue()
         async def prune_loop():
             while True:
@@ -31,6 +31,11 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
 
     app = FastAPI(title="Lazy Pie API", lifespan=lifespan)
 
+    # Set state eagerly so routes work even when lifespan is not triggered (e.g. tests)
+    app.state.engine = engine
+    app.state.session_factory = session_factory
+    app.state.directive_queue = asyncio.Queue()
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -38,6 +43,8 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.include_router(directives_router)
 
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
