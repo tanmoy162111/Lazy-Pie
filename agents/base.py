@@ -113,6 +113,32 @@ class BaseAgent:
         
         logger.info(f"Agent initialized: {agent_id} - {name} ({role})")
     
+    async def _persist_state(self, new_state: "AgentState") -> None:
+        if not self._session_factory:
+            return
+        from db.schema import Agent as AgentRow, AgentEvent, AgentStatus, db_session
+        status_map = {
+            AgentState.IDLE: AgentStatus.IDLE,
+            AgentState.ACTIVE: AgentStatus.ACTIVE,
+            AgentState.BUSY: AgentStatus.BUSY,
+            AgentState.ERROR: AgentStatus.ERROR,
+        }
+        db_status = status_map.get(new_state, AgentStatus.IDLE)
+        try:
+            with db_session(self._session_factory) as session:
+                row = session.query(AgentRow).filter_by(agent_id=self.agent_id).first()
+                if row:
+                    row.status = db_status
+                    row.last_active_at = datetime.now(UTC)
+                session.add(AgentEvent(
+                    agent_id=self.agent_id,
+                    event_type="state_change",
+                    message=f"{new_state.value}",
+                    event_metadata={"task_id": self.current_task.id if self.current_task else None},
+                ))
+        except Exception as e:
+            logger.warning(f"_persist_state failed for {self.agent_id}: {e}")
+
     async def receive_directive(self, directive: Directive) -> bool:
         logger.info(f"{self.agent_id} received directive: {directive.content}")
         self._history.append({
@@ -126,33 +152,32 @@ class BaseAgent:
     async def execute_task(self, task: Task) -> TaskResult:
         self.state = AgentState.BUSY
         self.current_task = task
-        
+        await self._persist_state(AgentState.BUSY)
+
         logger.info(f"{self.agent_id} executing task: {task.title}")
-        
+
         try:
             result = await self._execute(task)
             self.state = AgentState.IDLE
             self.current_task = None
-            
+            await self._persist_state(AgentState.IDLE)
+
             self._history.append({
                 "type": "task",
                 "task_id": task.id,
                 "status": "completed",
                 "timestamp": datetime.now(UTC).isoformat()
             })
-            
+
             return TaskResult(task_id=task.id, success=True, output=result)
         except Exception as e:
             self.state = AgentState.ERROR
             self.current_task = None
+            await self._persist_state(AgentState.ERROR)
 
             logger.error(f"{self.agent_id} task failed: {e}")
 
-            return TaskResult(
-                task_id=task.id,
-                success=False,
-                error=str(e)
-            )
+            return TaskResult(task_id=task.id, success=False, error=str(e))
     
     async def _execute(self, task: Task) -> Any:
         raise NotImplementedError("Subclasses must implement _execute")
