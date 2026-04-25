@@ -206,9 +206,9 @@ class TestDirective:
 
 # ── New schema tests ────────────────────────────────────────────────────────
 
+from sqlalchemy import inspect as sa_inspect
 from db.schema import (
-    get_engine, init_db, Base,
-    WorkflowRun, TaskRun, WorkflowSignal, Agent,
+    WorkflowRun, TaskRun, WorkflowSignal,
 )
 
 
@@ -220,17 +220,17 @@ def _make_engine():
 
 def test_workflow_runs_table_exists():
     engine = _make_engine()
-    assert "workflow_runs" in engine.dialect.get_table_names(engine.connect())
+    assert "workflow_runs" in sa_inspect(engine).get_table_names()
 
 
 def test_task_runs_table_exists():
     engine = _make_engine()
-    assert "task_runs" in engine.dialect.get_table_names(engine.connect())
+    assert "task_runs" in sa_inspect(engine).get_table_names()
 
 
 def test_workflow_signals_table_exists():
     engine = _make_engine()
-    assert "workflow_signals" in engine.dialect.get_table_names(engine.connect())
+    assert "workflow_signals" in sa_inspect(engine).get_table_names()
 
 
 def test_engine_pragmas_are_set():
@@ -254,7 +254,9 @@ def test_agent_current_task_id_fk_points_to_task_runs():
     assert task_fk["referred_table"] == "task_runs"
 
 
-def test_concurrent_writes_no_lock_error():
+def test_writes_via_asyncio_gather_no_error():
+    # DB writes are synchronous inside each coroutine so they serialise naturally;
+    # this guards against import/session errors when called from async context.
     import asyncio
     from sqlalchemy.orm import sessionmaker
     from db.schema import db_session, AgentEvent
