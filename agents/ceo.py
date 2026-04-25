@@ -157,6 +157,11 @@ class CEOAgent(HierarchicalAgent):
             "pending_approvals": len(self._pending_approvals)
         }
 
+    async def close(self) -> None:
+        if hasattr(self, "_db_conn") and self._db_conn is not None:
+            await self._db_conn.close()
+            self._db_conn = None
+
 
 class CEOMessageHandler:
     @staticmethod
@@ -229,9 +234,11 @@ async def create_ceo_agent(session_factory=None, db_path: str = "lazy_pie.db") -
         logging.getLogger(__name__).warning(
             "langgraph-checkpoint-sqlite not installed; falling back to MemorySaver"
         )
+        conn = None
         checkpointer = MemorySaver()
 
     ceo = CEOAgent(checkpointer=checkpointer, session_factory=session_factory)
+    ceo._db_conn = conn   # so close() can reach it
     create_ceo_graph(checkpointer=checkpointer)
     return ceo
 
