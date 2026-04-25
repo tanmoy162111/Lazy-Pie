@@ -18,6 +18,7 @@ dependencies = [
     "pyyaml>=6.0",
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
+    "langgraph-checkpoint-sqlite>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +29,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["agents*", "services*", "tools*", "db*", "config*", "messages*", "state*", "departments*"]
+include = ["agents*", "services*", "tools*", "db*", "config*", "messages*", "state*", "departments*", "api*"]
 
 [tool.ruff]
 line-length = 100
