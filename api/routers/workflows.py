@@ -32,7 +32,7 @@ async def create_workflow(body: WorkflowCreate, request: Request):
 
 
 @router.get("")
-async def list_workflows(state: str | None = None, request: Request = None):
+async def list_workflows(request: Request, state: str | None = None):
     sf: sessionmaker = request.app.state.session_factory
     with db_session(sf) as session:
         q = session.query(WorkflowRun)
@@ -86,6 +86,8 @@ async def cancel_workflow(workflow_id: int, request: Request):
         wf = session.query(WorkflowRun).filter_by(id=workflow_id).first()
         if wf is None:
             raise HTTPException(status_code=404, detail="workflow not found")
+        if wf.state in ("COMPLETED", "FAILED", "CANCELLED"):
+            raise HTTPException(status_code=409, detail=f"workflow already in terminal state: {wf.state}")
         wf.state = "CANCELLED"
         session.add(AgentEvent(
             agent_id="board",

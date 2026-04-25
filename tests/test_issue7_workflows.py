@@ -53,3 +53,5 @@ def test_post_directives_creates_workflow(client):
     assert resp.status_code == 201
     data = resp.json()
     assert "workflow_id" in data
+    assert data["workflow_id"] is not None
+    assert data["status"] == "PENDING"
