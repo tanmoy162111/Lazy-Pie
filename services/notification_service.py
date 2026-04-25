@@ -124,7 +124,7 @@ class BoardNotificationService:
         from db.schema import WorkflowSignal, WorkflowRun, AgentEvent, db_session
 
         if self._session_factory is None:
-            return {"error": "no session_factory"}
+            raise RuntimeError("approve_item requires a session_factory")
 
         with db_session(self._session_factory) as session:
             sig = session.query(WorkflowSignal).filter_by(gate_id=gate_id).first()
@@ -147,7 +147,7 @@ class BoardNotificationService:
                 event_metadata={"gate_id": gate_id},
             ))
 
-        return {"gate_id": gate_id, "consumed_at": datetime.now(UTC).isoformat()}
+        return {"gate_id": gate_id, "consumed_at": now.isoformat()}
 
     def get_pending_approvals(self) -> list[dict]:
         if self._session_factory is None:
