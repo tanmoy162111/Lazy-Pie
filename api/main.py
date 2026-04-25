@@ -12,6 +12,8 @@ from api.routers.chat import router as chat_router
 from api.routers.agents import router as agents_router, stream_router
 from api.routers.logs import router as logs_router
 from api.routers.workflows import router as workflows_router
+from api.routers.tasks import router as tasks_router
+from api.routers.approvals import router as approvals_router
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +97,8 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.include_router(stream_router)
     app.include_router(logs_router)
     app.include_router(workflows_router)
+    app.include_router(tasks_router)
+    app.include_router(approvals_router)
 
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
