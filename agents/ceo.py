@@ -1,6 +1,10 @@
-from typing import TypedDict, Literal, Any, Optional
+from typing import TypedDict, Literal, Any, Optional, Annotated
 from langgraph.graph import StateGraph, END, START
+from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import interrupt, Command
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
 from datetime import datetime, UTC
 import logging
@@ -47,6 +51,67 @@ Communication Protocol:
 - CEO → Board: Company status updates
 
 Always maintain professionalism and focus on company success."""
+
+
+class ConversationState(TypedDict):
+    messages: Annotated[list, add_messages]
+    turn_count: int
+    directive_ready: bool
+
+
+_CLARIFY_PROMPT = """You are the CEO of an AI company. A board member has given you an idea.
+Ask ONE focused clarifying question to better understand scope, priority, or constraints.
+Keep the question concise (1-2 sentences). Do not explain why you are asking.
+Respond with only the question."""
+
+_DISTRIBUTE_PROMPT = """You are the CEO. Based on the conversation history, summarize the core
+directive in one clear sentence starting with an action verb (e.g. 'Build', 'Research', 'Launch').
+Respond with only the directive sentence."""
+
+
+def should_clarify_router(state: ConversationState) -> str:
+    if state.get("turn_count", 0) >= 5 or state.get("directive_ready", False):
+        return "distribute"
+    return "clarify"
+
+
+def build_conversation_graph(checkpointer=None, session_factory=None):
+    def clarify(state: ConversationState) -> ConversationState:
+        llm = ChatOllama(model=settings.model_reasoning)
+        messages = state.get("messages", [])
+        question = llm.invoke([SystemMessage(content=_CLARIFY_PROMPT)] + messages)
+        answer = interrupt(question.content)
+        return {
+            "messages": [
+                AIMessage(content=question.content),
+                HumanMessage(content=str(answer)),
+            ],
+            "turn_count": state.get("turn_count", 0) + 1,
+        }
+
+    def distribute(state: ConversationState) -> ConversationState:
+        llm = ChatOllama(model=settings.model_reasoning)
+        messages = state.get("messages", [])
+        directive_msg = llm.invoke([SystemMessage(content=_DISTRIBUTE_PROMPT)] + messages)
+        directive_content = directive_msg.content
+
+        if session_factory:
+            try:
+                with db_session(session_factory) as session:
+                    session.add(DirectiveRecord(content=directive_content, source="ceo_graph", status="pending"))
+            except Exception as e:
+                logger.warning(f"Failed to persist directive from graph: {e}")
+
+        return {"messages": [AIMessage(content=f"Directive created: {directive_content}")]}
+
+    workflow = StateGraph(ConversationState)
+    workflow.add_node("clarify", clarify)
+    workflow.add_node("distribute", distribute)
+    workflow.add_edge(START, "clarify")
+    workflow.add_conditional_edges("clarify", should_clarify_router)
+    workflow.add_edge("distribute", END)
+
+    return workflow.compile(checkpointer=checkpointer)
 
 
 class CEOAgent(HierarchicalAgent):

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from db.schema import init_db, prune_agent_events, get_session
 from sqlalchemy.orm import sessionmaker
 from api.routers.directives import router as directives_router
+from api.routers.chat import router as chat_router
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,22 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
                 except Exception as e:
                     logger.warning(f"prune error: {e}")
         asyncio.create_task(prune_loop())
+
+        if db_path != ":memory:":
+            try:
+                from agents.ceo import create_ceo_agent, build_conversation_graph
+                ceo = await create_ceo_agent(db_path=db_path)
+                ceo.conversation_graph = build_conversation_graph(
+                    checkpointer=ceo.checkpointer,
+                    session_factory=session_factory,
+                )
+                app.state.ceo_agent = ceo
+            except Exception as e:
+                logger.warning(f"CEO agent init failed: {e}")
+                app.state.ceo_agent = None
+        else:
+            app.state.ceo_agent = None
+
         yield
 
     app = FastAPI(title="Lazy Pie API", lifespan=lifespan)
@@ -35,6 +52,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.directive_queue = asyncio.Queue()
+    app.state.ceo_agent = None  # overwritten by lifespan when not :memory:
 
     app.add_middleware(
         CORSMiddleware,
@@ -45,6 +63,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     )
 
     app.include_router(directives_router)
+    app.include_router(chat_router)
 
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
