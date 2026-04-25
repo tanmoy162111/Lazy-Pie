@@ -41,3 +41,6 @@ Thumbs.db
 # Temp
 tmp/
 temp/
+
+# Git worktrees
+.worktrees/
