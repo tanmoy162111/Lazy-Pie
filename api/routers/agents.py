@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, UTC
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-from db.schema import Agent, AgentStatus, DirectiveRecord, db_session
+from db.schema import Agent, AgentStatus, DirectiveRecord, TaskRun, db_session
 from sqlalchemy.orm import sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -53,10 +53,10 @@ async def tasks(request: Request):
         for a in busy:
             entry = {"agent_id": a.agent_id, "name": a.name, "current_task_id": a.current_task_id}
             if a.current_task_id:
-                rec = session.query(DirectiveRecord).filter_by(id=a.current_task_id).first()
-                if rec:
-                    entry["task_content"] = rec.content
-                    entry["task_status"] = rec.status
+                task = session.query(TaskRun).filter_by(id=a.current_task_id).first()
+                if task:
+                    entry["task_name"] = task.task_name
+                    entry["task_status"] = task.state
             result.append(entry)
     return result
 

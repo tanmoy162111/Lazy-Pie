@@ -19,15 +19,17 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-async def bootstrap_agents():
+async def bootstrap_agents(session_factory=None):
     logger.info("=" * 50)
     logger.info("Initializing Lazy Pie - AI Company")
     logger.info("=" * 50)
-    
-    # Initialize database
+
+    # Initialize database — use provided session_factory or create new one
     logger.info("[1/7] Database...")
-    engine = init_db()
-    session_factory = lambda: get_session(engine)
+    if session_factory is None:
+        engine = init_db()
+        from sqlalchemy.orm import sessionmaker as _sm
+        session_factory = _sm(bind=engine)
     logger.info("     OK")
     
     # Initialize model router

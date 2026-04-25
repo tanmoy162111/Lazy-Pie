@@ -202,3 +202,72 @@ class TestDirective:
         assert directive.id is not None
         assert directive.content == "Build 50 AI agents"
         assert directive.status == "pending"
+
+
+# ── New schema tests ────────────────────────────────────────────────────────
+
+from db.schema import (
+    get_engine, init_db, Base,
+    WorkflowRun, TaskRun, WorkflowSignal, Agent,
+)
+
+
+def _make_engine():
+    engine = get_engine(":memory:")
+    init_db(engine)
+    return engine
+
+
+def test_workflow_runs_table_exists():
+    engine = _make_engine()
+    assert "workflow_runs" in engine.dialect.get_table_names(engine.connect())
+
+
+def test_task_runs_table_exists():
+    engine = _make_engine()
+    assert "task_runs" in engine.dialect.get_table_names(engine.connect())
+
+
+def test_workflow_signals_table_exists():
+    engine = _make_engine()
+    assert "workflow_signals" in engine.dialect.get_table_names(engine.connect())
+
+
+def test_engine_pragmas_are_set():
+    from sqlalchemy import text
+    engine = get_engine(":memory:")
+    with engine.connect() as conn:
+        busy = conn.execute(text("PRAGMA busy_timeout")).scalar()
+        assert busy == 5000
+
+
+def test_agent_current_task_id_fk_points_to_task_runs():
+    from sqlalchemy import inspect
+    engine = _make_engine()
+    inspector = inspect(engine)
+    fks = inspector.get_foreign_keys("agents")
+    task_fk = next(
+        (f for f in fks if "current_task_id" in f["constrained_columns"]),
+        None,
+    )
+    assert task_fk is not None
+    assert task_fk["referred_table"] == "task_runs"
+
+
+def test_concurrent_writes_no_lock_error():
+    import asyncio
+    from sqlalchemy.orm import sessionmaker
+    from db.schema import db_session, AgentEvent
+
+    engine = get_engine(":memory:")
+    init_db(engine)
+    sf = sessionmaker(bind=engine)
+
+    async def write_event(i):
+        with db_session(sf) as s:
+            s.add(AgentEvent(agent_id=f"agent_{i}", event_type="test", message="x"))
+
+    async def run():
+        await asyncio.gather(*[write_event(i) for i in range(3)])
+
+    asyncio.run(run())  # must not raise OperationalError

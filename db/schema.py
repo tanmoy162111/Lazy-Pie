@@ -1,4 +1,7 @@
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey, JSON, Float, Enum as SQLEnum
+from sqlalchemy import (
+    create_engine, Column, Integer, String, Text, DateTime,
+    ForeignKey, JSON, Float, Boolean, Enum as SQLEnum, event,
+)
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 from contextlib import contextmanager
 from datetime import datetime, UTC
@@ -61,7 +64,7 @@ class Agent(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
     
-    current_task_id = Column(Integer, ForeignKey("directives.id"), nullable=True)
+    current_task_id = Column(Integer, ForeignKey("task_runs.id"), nullable=True)
     last_active_at = Column(DateTime, nullable=True)
 
     department = relationship("Department", foreign_keys=[department_id], back_populates="agents")
@@ -161,8 +164,87 @@ class AgentEvent(Base):
     timestamp = Column(DateTime, default=lambda: datetime.now(UTC), index=True)
 
 
+class WorkflowRun(Base):
+    __tablename__ = "workflow_runs"
+
+    id = Column(Integer, primary_key=True)
+    workflow_type = Column(String(100), nullable=False)
+    state = Column(String(30), nullable=False, default="PENDING")
+    current_step = Column(String(100), nullable=True)
+    context_json = Column(Text, default="{}")
+    triggered_by = Column(String(100), nullable=False, default="board")
+    parent_run_id = Column(Integer, ForeignKey("workflow_runs.id"), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
+    scheduled_at = Column(DateTime, nullable=True)
+    timeout_at = Column(DateTime, nullable=True)
+    approval_deadline = Column(DateTime, nullable=True)
+    escalation_notified = Column(Boolean, default=False)
+
+    tasks = relationship("TaskRun", back_populates="workflow", cascade="all, delete-orphan")
+    signals = relationship("WorkflowSignal", back_populates="workflow", cascade="all, delete-orphan")
+
+
+class TaskRun(Base):
+    __tablename__ = "task_runs"
+
+    id = Column(Integer, primary_key=True)
+    workflow_run_id = Column(Integer, ForeignKey("workflow_runs.id"), nullable=False)
+    task_name = Column(String(200), nullable=False)
+    assignee_id = Column(String(100), nullable=False)
+    state = Column(String(20), nullable=False, default="PENDING")
+    attempt_number = Column(Integer, default=0)
+    max_attempts = Column(Integer, default=3)
+    backoff_base = Column(Float, default=2.0)
+    scheduled_at = Column(DateTime, nullable=True)
+    worker_heartbeat = Column(DateTime, nullable=True)
+    worker_id = Column(String(100), nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    result_json = Column(Text, nullable=True)
+    error_text = Column(Text, nullable=True)
+    idempotency_key = Column(String(200), nullable=False, unique=True)
+
+    workflow = relationship("WorkflowRun", back_populates="tasks")
+
+
+class WorkflowSignal(Base):
+    __tablename__ = "workflow_signals"
+
+    id = Column(Integer, primary_key=True)
+    workflow_run_id = Column(Integer, ForeignKey("workflow_runs.id"), nullable=False)
+    signal_type = Column(String(50), nullable=False)
+    gate_id = Column(String(200), nullable=False, unique=True)
+    payload_json = Column(Text, nullable=True)
+    created_by = Column(String(100), nullable=False, default="system")
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    consumed_at = Column(DateTime, nullable=True)
+
+    workflow = relationship("WorkflowRun", back_populates="signals")
+
+
 def get_engine(db_path: str = "lazy_pie.db"):
-    return create_engine(f"sqlite:///{db_path}", echo=False, connect_args={"check_same_thread": False})
+    kwargs = dict(
+        echo=False,
+        connect_args={"check_same_thread": False},
+    )
+    if db_path != ":memory:":
+        kwargs["pool_size"] = 1
+        kwargs["max_overflow"] = 0
+
+    engine = create_engine(
+        f"sqlite:///{db_path}" if db_path != ":memory:" else "sqlite:///:memory:",
+        **kwargs,
+    )
+
+    @event.listens_for(engine, "connect")
+    def set_pragmas(dbapi_conn, _):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA busy_timeout = 5000")
+        cursor.execute("PRAGMA synchronous = NORMAL")
+        cursor.close()
+
+    return engine
 
 
 def init_db(engine=None, db_path: str = "lazy_pie.db"):
