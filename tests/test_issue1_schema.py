@@ -36,7 +36,7 @@ class TestAgentEventModel:
                 agent_id="ceo",
                 event_type="state_change",
                 message="idle -> busy",
-                metadata={"task_id": 1},
+                event_metadata={"task_id": 1},
             )
             session.add(event)
             session.flush()
