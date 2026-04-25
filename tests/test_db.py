@@ -192,13 +192,13 @@ class TestMessage:
 
 class TestDirective:
     def test_create_directive(self, session):
-        directive = Directive(
+        directive = DirectiveRecord(
             content="Build 50 AI agents",
             source="board"
         )
         session.add(directive)
         session.commit()
-        
+
         assert directive.id is not None
         assert directive.content == "Build 50 AI agents"
         assert directive.status == "pending"

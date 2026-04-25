@@ -61,6 +61,9 @@ class Agent(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
     
+    current_task_id = Column(Integer, ForeignKey("directives.id"), nullable=True)
+    last_active_at = Column(DateTime, nullable=True)
+
     department = relationship("Department", foreign_keys=[department_id], back_populates="agents")
     manager = relationship("Agent", remote_side=[id], foreign_keys=[manager_id], back_populates="subordinates")
     subordinates = relationship("Agent", foreign_keys=[manager_id], back_populates="manager")
@@ -147,6 +150,17 @@ class Message(Base):
     read_at = Column(DateTime, nullable=True)
 
 
+class AgentEvent(Base):
+    __tablename__ = "agent_events"
+
+    id = Column(Integer, primary_key=True)
+    agent_id = Column(String(100), nullable=False, index=True)
+    event_type = Column(String(50), nullable=False)
+    message = Column(Text, nullable=False)
+    event_metadata = Column("metadata", JSON, default=dict)
+    timestamp = Column(DateTime, default=lambda: datetime.now(UTC), index=True)
+
+
 def get_engine(db_path: str = "lazy_pie.db"):
     return create_engine(f"sqlite:///{db_path}", echo=False, connect_args={"check_same_thread": False})
 
@@ -180,13 +194,20 @@ def db_session(session_factory):
         session.close()
 
 
-def prune_agent_events(session_factory, max_rows: int = 10_000):
-    from sqlalchemy import text
+def prune_agent_events(session_factory, max_rows: int = 1000) -> None:
     with db_session(session_factory) as session:
-        session.execute(text(
-            "DELETE FROM agent_events WHERE id NOT IN "
-            "(SELECT id FROM agent_events ORDER BY id DESC LIMIT :max_rows)"
-        ), {"max_rows": max_rows})
+        total = session.query(AgentEvent).count()
+        if total <= max_rows:
+            return
+        cutoff_id = (
+            session.query(AgentEvent.id)
+            .order_by(AgentEvent.id.desc())
+            .offset(max_rows)
+            .limit(1)
+            .scalar()
+        )
+        if cutoff_id is not None:
+            session.query(AgentEvent).filter(AgentEvent.id <= cutoff_id).delete()
 
 
 if __name__ == "__main__":
