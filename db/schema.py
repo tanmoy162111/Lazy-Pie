@@ -3,6 +3,7 @@ from sqlalchemy import (
     ForeignKey, JSON, Float, Boolean, Enum as SQLEnum, event,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+from sqlalchemy.pool import StaticPool
 from contextlib import contextmanager
 from datetime import datetime, UTC
 from enum import Enum
@@ -224,18 +225,23 @@ class WorkflowSignal(Base):
 
 
 def get_engine(db_path: str = "lazy_pie.db"):
-    kwargs = dict(
-        echo=False,
-        connect_args={"check_same_thread": False},
-    )
-    if db_path != ":memory:":
-        kwargs["pool_size"] = 1
-        kwargs["max_overflow"] = 0
-
-    engine = create_engine(
-        f"sqlite:///{db_path}" if db_path != ":memory:" else "sqlite:///:memory:",
-        **kwargs,
-    )
+    if db_path == ":memory:":
+        # StaticPool keeps a single connection so all sessions share the same
+        # in-memory database (required for SQLite :memory: in tests).
+        engine = create_engine(
+            "sqlite:///:memory:",
+            echo=False,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    else:
+        engine = create_engine(
+            f"sqlite:///{db_path}",
+            echo=False,
+            connect_args={"check_same_thread": False},
+            pool_size=1,
+            max_overflow=0,
+        )
 
     @event.listens_for(engine, "connect")
     def set_pragmas(dbapi_conn, _):

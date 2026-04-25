@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, UTC
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
@@ -20,22 +19,23 @@ class ApprovalRequest(BaseModel):
 
 @router.post("", status_code=201)
 async def create_directive(body: DirectiveCreate, request: Request):
-    sf: sessionmaker = request.app.state.session_factory
-    queue: asyncio.Queue = request.app.state.directive_queue
-
-    with db_session(sf) as session:
-        record = DirectiveRecord(
-            content=body.content,
-            source="board",
-            status="pending",
+    orchestrator = request.app.state.orchestrator
+    if orchestrator is not None:
+        wf = await orchestrator.create_workflow(
+            workflow_type="ceo_directive",
+            directive=body.content,
+            triggered_by="board",
         )
+        return {"id": wf.id, "workflow_id": wf.id, "status": wf.state, "thread_id": body.thread_id}
+
+    # Fallback: persist record only (CEO chat flow still works via /chat)
+    sf = request.app.state.session_factory
+    with db_session(sf) as session:
+        record = DirectiveRecord(content=body.content, source="board", status="pending")
         session.add(record)
         session.flush()
         directive_id = record.id
-
-    await queue.put({"directive_id": directive_id, "thread_id": body.thread_id})
-
-    return {"id": directive_id, "status": "pending", "thread_id": body.thread_id}
+    return {"id": directive_id, "workflow_id": None, "status": "pending", "thread_id": body.thread_id}
 
 
 @router.get("")

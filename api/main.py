@@ -4,24 +4,25 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from db.schema import init_db, prune_agent_events, get_session
 from sqlalchemy.orm import sessionmaker
+
+from db.schema import init_db, get_engine, prune_agent_events
 from api.routers.directives import router as directives_router
 from api.routers.chat import router as chat_router
 from api.routers.agents import router as agents_router, stream_router
 from api.routers.logs import router as logs_router
+from api.routers.workflows import router as workflows_router
 
 logger = logging.getLogger(__name__)
 
 
 def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
-    engine = init_db(db_path=db_path)
+    engine = get_engine(db_path)
+    init_db(engine)
     session_factory = sessionmaker(bind=engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Ensure state is set on startup (supplements eager init below)
-        app.state.directive_queue = asyncio.Queue()
         async def prune_loop():
             while True:
                 await asyncio.sleep(6 * 3600)
@@ -29,8 +30,10 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
                     prune_agent_events(session_factory)
                 except Exception as e:
                     logger.warning(f"prune error: {e}")
+
         asyncio.create_task(prune_loop())
 
+        # CEO agent (non-orchestrator chat path)
         if db_path != ":memory:":
             try:
                 from agents.ceo import create_ceo_agent, build_conversation_graph
@@ -46,15 +49,37 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
         else:
             app.state.ceo_agent = None
 
+        # CompanyOrchestrator — always init, even if bootstrap_agents fails
+        from orchestrator import CompanyOrchestrator
+        registry = {}
+        try:
+            from agents.main import bootstrap_agents
+            agent_dict = await bootstrap_agents(session_factory=session_factory)
+            for group in agent_dict.values():
+                if isinstance(group, dict):
+                    registry.update(group)
+        except Exception as e:
+            logger.warning(f"bootstrap_agents failed (orchestrator runs with empty registry): {e}")
+
+        orchestrator = CompanyOrchestrator(session_factory=session_factory, agent_registry=registry)
+        await orchestrator.resume_incomplete_workflows()
+        app.state.orchestrator = orchestrator
+
+        reaper_task = asyncio.create_task(orchestrator.reaper_loop())
+        watcher_task = asyncio.create_task(orchestrator.approval_watcher())
+
         yield
+
+        reaper_task.cancel()
+        watcher_task.cancel()
 
     app = FastAPI(title="Lazy Pie API", lifespan=lifespan)
 
-    # Set state eagerly so routes work even when lifespan is not triggered (e.g. tests)
+    # Eager state for routes that run before lifespan (or in tests without lifespan)
     app.state.engine = engine
     app.state.session_factory = session_factory
-    app.state.directive_queue = asyncio.Queue()
-    app.state.ceo_agent = None  # overwritten by lifespan when not :memory:
+    app.state.ceo_agent = None
+    app.state.orchestrator = None
 
     app.add_middleware(
         CORSMiddleware,
@@ -69,6 +94,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.include_router(agents_router)
     app.include_router(stream_router)
     app.include_router(logs_router)
+    app.include_router(workflows_router)
 
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
