@@ -10,23 +10,6 @@ from sqlalchemy.orm import sessionmaker
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/agents", tags=["agents"])
 
-_last_statuses: dict[str, str] = {}
-
-
-def _build_tree(agents: list) -> dict | None:
-    by_id = {a.id: {"agent_id": a.agent_id, "name": a.name, "role": a.role,
-                     "status": a.status.value if a.status else "idle",
-                     "current_task_id": a.current_task_id, "children": []}
-             for a in agents}
-    root = None
-    for a in agents:
-        node = by_id[a.id]
-        if a.manager_id and a.manager_id in by_id:
-            by_id[a.manager_id]["children"].append(node)
-        else:
-            root = node
-    return root
-
 
 @router.get("/tree")
 async def agents_tree(request: Request):
@@ -97,8 +80,10 @@ stream_router = APIRouter(prefix="/stream", tags=["stream"])
 @stream_router.get("/agents")
 async def stream_agents(request: Request):
     sf: sessionmaker = request.app.state.session_factory
+    last_statuses: dict[str, str] = {}  # per-request, not shared
 
     async def generate():
+        nonlocal last_statuses
         while True:
             if await request.is_disconnected():
                 break
@@ -106,17 +91,13 @@ async def stream_agents(request: Request):
                 agents = session.query(Agent).all()
                 snapshot = {a.agent_id: a.status.value if a.status else "idle" for a in agents}
                 payload = [
-                    {
-                        "agent_id": a.agent_id,
-                        "status": a.status.value if a.status else "idle",
-                        "current_task_id": a.current_task_id,
-                        "last_active_at": a.last_active_at.isoformat() if a.last_active_at else None,
-                    }
+                    {"agent_id": a.agent_id, "status": a.status.value if a.status else "idle",
+                     "current_task_id": a.current_task_id,
+                     "last_active_at": a.last_active_at.isoformat() if a.last_active_at else None}
                     for a in agents
                 ]
-            changed = snapshot != _last_statuses
-            if changed:
-                _last_statuses.update(snapshot)
+            if snapshot != last_statuses:
+                last_statuses = snapshot
                 yield f"data: {json.dumps(payload)}\n\n"
             await asyncio.sleep(2)
 
