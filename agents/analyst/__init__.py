@@ -1,4 +1,5 @@
 # agents/analyst/__init__.py
+import json
 from agents.base import BaseAgent, Task, TaskResult
 
 
@@ -13,7 +14,6 @@ class AnalystAgent(BaseAgent):
         )
 
     async def _execute(self, task: Task):
-        import json
         try:
             data = json.loads(task.description)
             projects = data.get("projects", [])

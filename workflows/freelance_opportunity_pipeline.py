@@ -109,7 +109,7 @@ class FreelanceOpportunityPipeline:
     async def resume_after_approval(self, workflow_run_id: int) -> WorkflowRun:
         with db_session(self._sf) as session:
             wf = session.query(WorkflowRun).filter_by(id=workflow_run_id).first()
-            if wf is None or wf.state != "RUNNING":
+            if wf is None or wf.state not in ("RUNNING", "AWAITING_APPROVAL"):
                 return wf
 
             context = json.loads(wf.context_json or "{}")
@@ -119,9 +119,10 @@ class FreelanceOpportunityPipeline:
             output_file = self._output_dir / f"{workflow_run_id}.md"
             output_file.write_text(draft)
 
-            session.query(TaskRun).filter_by(
-                workflow_run_id=workflow_run_id, task_name="export_proposal"
-            ).update({"state": "COMPLETED"})
+            for step in ["await_approval", "export_proposal"]:
+                session.query(TaskRun).filter_by(
+                    workflow_run_id=workflow_run_id, task_name=step
+                ).update({"state": "COMPLETED"})
 
             session.query(WorkflowRun).filter_by(id=workflow_run_id).update({
                 "state": "COMPLETED",
