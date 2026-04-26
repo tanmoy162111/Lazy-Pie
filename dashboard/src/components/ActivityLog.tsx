@@ -9,8 +9,30 @@ interface LogEntry {
   timestamp: string;
 }
 
+const TRACKED_EVENTS = [
+  "state_change",
+  "workflow.created",
+  "workflow.completed",
+  "workflow.failed",
+  "task.assigned",
+  "task.completed",
+  "task.failed",
+  "approval.requested",
+  "approval.granted",
+  "approval.rejected",
+];
+
 const EVENT_COLORS: Record<string, string> = {
   state_change: "bg-blue-900 text-blue-300",
+  "workflow.created": "bg-indigo-900 text-indigo-300",
+  "workflow.completed": "bg-green-900 text-green-300",
+  "workflow.failed": "bg-red-900 text-red-300",
+  "task.assigned": "bg-cyan-900 text-cyan-300",
+  "task.completed": "bg-green-900 text-green-300",
+  "task.failed": "bg-red-900 text-red-300",
+  "approval.requested": "bg-amber-900 text-amber-300",
+  "approval.granted": "bg-green-900 text-green-300",
+  "approval.rejected": "bg-red-900 text-red-300",
   error: "bg-red-900 text-red-300",
   tick: "bg-slate-800 text-slate-400",
 };
@@ -23,6 +45,7 @@ export default function ActivityLog() {
   const handleSSE = useCallback((data: string) => {
     try {
       const entry: LogEntry = JSON.parse(data);
+      if (!TRACKED_EVENTS.includes(entry.event_type)) return;
       setLastEventId(String(entry.id));
       setEntries((prev) => [entry, ...prev].slice(0, 100));
     } catch {}

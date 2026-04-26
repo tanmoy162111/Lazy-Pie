@@ -1,21 +1,22 @@
 import { useEffect, useState, useCallback } from "react";
 
-interface Directive {
-  id: number;
-  content: string;
-  status: string;
+interface ApprovalItem {
+  gate_id: string;
+  workflow_run_id: number;
+  payload: Record<string, unknown>;
+  created_at: string;
 }
 
 type Toast = { id: number; message: string; type: "success" | "error" };
 
 export default function ApprovalQueue() {
-  const [directives, setDirectives] = useState<Directive[]>([]);
+  const [items, setItems] = useState<ApprovalItem[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const fetchPending = useCallback(() => {
-    fetch("/api/directives?status=pending_approval")
+    fetch("/approvals/pending")
       .then((r) => r.json())
-      .then((data) => setDirectives(Array.isArray(data) ? data : []))
+      .then((data) => setItems(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, []);
 
@@ -31,16 +32,23 @@ export default function ApprovalQueue() {
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3000);
   };
 
-  const handleDecision = async (directiveId: number, approved: boolean) => {
+  const handleApprove = async (gateId: string) => {
     try {
-      const resp = await fetch(`/api/directives/${directiveId}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved }),
-      });
+      const resp = await fetch(`/approvals/${gateId}/approve`, { method: "POST" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      setDirectives((prev) => prev.filter((d) => d.id !== directiveId));
-      addToast(approved ? "Directive approved" : "Directive rejected", "success");
+      fetchPending();
+      addToast("Approved", "success");
+    } catch (err) {
+      addToast(`Failed: ${String(err)}`, "error");
+    }
+  };
+
+  const handleReject = async (gateId: string) => {
+    try {
+      const resp = await fetch(`/approvals/${gateId}/reject`, { method: "POST" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      fetchPending();
+      addToast("Rejected", "success");
     } catch (err) {
       addToast(`Failed: ${String(err)}`, "error");
     }
@@ -52,21 +60,26 @@ export default function ApprovalQueue() {
         Pending Approval
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-2">
-        {directives.length === 0 && (
+        {items.length === 0 && (
           <div className="text-slate-600 text-xs p-2">No pending approvals</div>
         )}
-        {directives.map((d) => (
-          <div key={d.id} className="bg-slate-900 border border-slate-800 rounded p-2 text-xs">
-            <div className="text-slate-300 mb-2">{d.content}</div>
+        {items.map((item) => (
+          <div key={item.gate_id} className="bg-slate-900 border border-slate-800 rounded p-2 text-xs">
+            <div className="text-slate-300 mb-1 font-mono">{item.gate_id}</div>
+            <div className="text-slate-500 mb-2 truncate">
+              {Object.keys(item.payload).length > 0
+                ? JSON.stringify(item.payload)
+                : `Workflow run ${item.workflow_run_id}`}
+            </div>
             <div className="flex gap-2">
               <button
-                onClick={() => handleDecision(d.id, true)}
+                onClick={() => handleApprove(item.gate_id)}
                 className="flex-1 bg-green-800 hover:bg-green-700 text-green-200 rounded px-2 py-1"
               >
                 Approve
               </button>
               <button
-                onClick={() => handleDecision(d.id, false)}
+                onClick={() => handleReject(item.gate_id)}
                 className="flex-1 bg-red-900 hover:bg-red-800 text-red-200 rounded px-2 py-1"
               >
                 Reject

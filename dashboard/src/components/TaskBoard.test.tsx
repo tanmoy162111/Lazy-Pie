@@ -1,17 +1,20 @@
 import { describe, it, expect } from "vitest";
 
 interface TaskEntry {
-  agent_id: string;
-  name: string;
-  current_task_id: number | null;
-  task_content?: string;
-  task_status?: string;
+  id: number;
+  workflow_run_id: number;
+  task_name: string;
+  assignee_id: string;
+  state: string;
+  attempt_number: number;
+  started_at?: string | null;
+  completed_at?: string | null;
 }
 
 function groupByDepartment(tasks: TaskEntry[]): Record<string, TaskEntry[]> {
   const result: Record<string, TaskEntry[]> = {};
   tasks.forEach((t) => {
-    const dept = t.agent_id.split(".")[0] ?? "unknown";
+    const dept = t.assignee_id.split(".")[0] ?? "unknown";
     if (!result[dept]) result[dept] = [];
     result[dept].push(t);
   });
@@ -21,9 +24,9 @@ function groupByDepartment(tasks: TaskEntry[]): Record<string, TaskEntry[]> {
 describe("TaskBoard logic", () => {
   it("groups tasks by department prefix", () => {
     const tasks: TaskEntry[] = [
-      { agent_id: "eng.lead", name: "Eng Lead", current_task_id: 1, task_content: "Build API" },
-      { agent_id: "eng.senior", name: "Senior Eng", current_task_id: 2, task_content: "Write tests" },
-      { agent_id: "sales.lead", name: "Sales Lead", current_task_id: 3, task_content: "Close deal" },
+      { id: 1, workflow_run_id: 1, task_name: "step1", assignee_id: "eng.lead", state: "RUNNING", attempt_number: 0 },
+      { id: 2, workflow_run_id: 1, task_name: "step2", assignee_id: "eng.senior", state: "PENDING", attempt_number: 0 },
+      { id: 3, workflow_run_id: 1, task_name: "step3", assignee_id: "sales.lead", state: "COMPLETED", attempt_number: 1 },
     ];
     const groups = groupByDepartment(tasks);
     expect(Object.keys(groups)).toContain("eng");
@@ -35,5 +38,16 @@ describe("TaskBoard logic", () => {
     const tasks: TaskEntry[] = [];
     const groups = groupByDepartment(tasks);
     expect(Object.keys(groups)).toHaveLength(0);
+  });
+
+  it("handles FAILED and RETRY states", () => {
+    const tasks: TaskEntry[] = [
+      { id: 4, workflow_run_id: 2, task_name: "step1", assignee_id: "analyst", state: "FAILED", attempt_number: 1 },
+      { id: 5, workflow_run_id: 2, task_name: "step1", assignee_id: "analyst", state: "RETRY", attempt_number: 2 },
+    ];
+    const groups = groupByDepartment(tasks);
+    expect(groups["analyst"]).toHaveLength(2);
+    expect(groups["analyst"][0].state).toBe("FAILED");
+    expect(groups["analyst"][1].state).toBe("RETRY");
   });
 });
