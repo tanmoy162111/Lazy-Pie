@@ -32,6 +32,8 @@ def _consume_gate(sf, gate_id: str, approved: bool) -> dict:
         sig = session.query(WorkflowSignal).filter_by(gate_id=gate_id).first()
         if sig is None:
             raise HTTPException(status_code=404, detail="gate not found")
+        if sig.consumed_at is not None:
+            raise HTTPException(status_code=409, detail="gate already consumed")
 
         now = datetime.now(UTC)
         sig.consumed_at = now
