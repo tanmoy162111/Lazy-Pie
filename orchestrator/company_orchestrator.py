@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 import uuid
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
@@ -104,6 +104,12 @@ class CompanyOrchestrator:
                 if wf:
                     wf.current_step = task.task_name
                     wf.updated_at = datetime.now(UTC)
+                    remaining = session.query(TaskRun).filter(
+                        TaskRun.workflow_run_id == wf.id,
+                        TaskRun.state.notin_(["COMPLETED", "FAILED"]),
+                    ).count()
+                    if remaining == 0 and wf.state not in ("AWAITING_APPROVAL", "FAILED", "CANCELLED"):
+                        wf.state = "COMPLETED"
             else:
                 task.attempt_number += 1
                 if task.attempt_number < task.max_attempts:
@@ -188,7 +194,6 @@ class CompanyOrchestrator:
                 logger.warning(f"reaper_loop error: {e}")
 
     async def approval_watcher(self, check_interval: int = 300) -> None:
-        from datetime import timedelta
         while True:
             await asyncio.sleep(check_interval)
             try:
