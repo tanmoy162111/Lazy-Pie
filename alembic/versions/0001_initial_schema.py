@@ -152,6 +152,10 @@ def upgrade() -> None:
             sa.Column("timeout_at", sa.DateTime(), nullable=True),
             sa.Column("approval_deadline", sa.DateTime(), nullable=True),
             sa.Column("escalation_notified", sa.Boolean(), nullable=True),
+            sa.CheckConstraint(
+                "state IN ('PENDING','RUNNING','COMPLETED','FAILED','AWAITING_APPROVAL','CANCELLED','RETRY')",
+                name="ck_workflow_runs_state",
+            ),
         )
 
     if "task_runs" not in existing:

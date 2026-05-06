@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import pathlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -21,12 +22,14 @@ from db.schema import get_engine, init_db, prune_agent_events
 
 logger = logging.getLogger(__name__)
 
+_PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
 
 def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     engine = get_engine(db_path)
     # Run Alembic migrations before init_db for non-memory databases
     if db_path != ":memory:":
-        cfg = AlembicConfig("alembic.ini")
+        cfg = AlembicConfig(str(_PROJECT_ROOT / "alembic.ini"))
         cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
         alembic_command.upgrade(cfg, "head")
     init_db(engine)   # still called — handles :memory: test case via create_all

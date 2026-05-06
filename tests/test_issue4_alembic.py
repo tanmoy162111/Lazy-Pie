@@ -1,6 +1,3 @@
-import os
-import tempfile
-
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -31,7 +28,7 @@ def test_upgrade_creates_all_required_tables(tmp_db):
 def test_downgrade_is_reversible(tmp_db):
     cfg = alembic_cfg(tmp_db)
     command.upgrade(cfg, "head")
-    command.downgrade(cfg, "-1")   # should not raise
+    command.downgrade(cfg, "base")   # full rollback — should not raise
 
 
 def test_existing_data_survives_upgrade(tmp_db):
