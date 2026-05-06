@@ -22,7 +22,7 @@ class Lead(BaseModel):
     skills: list[str] = []
 
     def dedup_hash(self) -> str:
-        key = self.url or self.title or self.description[:100]
+        key = self.url or self.title or self.description[:256]
         return hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
@@ -82,7 +82,7 @@ class JSONFeedAdapter:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 r = await client.get(url)
                 r.raise_for_status()
-            data = r.json()
+                data = r.json()
             jobs: list[dict[str, Any]] = []
             if isinstance(data, list):
                 jobs = data
@@ -109,6 +109,8 @@ class JSONFeedAdapter:
         for r in results:
             if isinstance(r, list):
                 leads.extend(r)
+            else:
+                log.warning("json_fetch_exception", error=str(r))
         return leads
 
 
@@ -131,10 +133,13 @@ class LeadDiscoveryService:
         if not settings.scraper_platforms:
             log.warning("no_platforms_enabled")
             return []
+        return self.deduplicate(await self._rss.fetch_all())
+
+    async def run_all_adapters(self) -> list[Lead]:
+        """Runs RSS + JSON feeds. HTMLScraperAdapter added in Task 9 (#7)."""
+        if not settings.scraper_platforms:
+            log.warning("no_platforms_enabled")
+            return []
         rss_leads = await self._rss.fetch_all()
         json_leads = await self._json.fetch_all()
         return self.deduplicate(rss_leads + json_leads)
-
-    async def run_all_adapters(self) -> list[Lead]:
-        """Runs RSS + JSON feeds. HTMLScraperAdapter added later."""
-        return await self.run_rss_adapters()

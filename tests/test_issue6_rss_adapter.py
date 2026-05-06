@@ -1,6 +1,5 @@
 # tests/test_issue6_rss_adapter.py
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -101,4 +100,37 @@ async def test_service_skips_disabled_platform(monkeypatch):
     monkeypatch.setattr(settings, "scraper_platforms", [])
     service = LeadDiscoveryService()
     leads = await service.run_rss_adapters()
+    assert leads == []
+
+
+async def test_json_adapter_parses_jobs_response():
+    from services.lead_discovery import JSONFeedAdapter
+    import json
+    import httpx
+
+    adapter = JSONFeedAdapter()
+    json_bytes = json.dumps(JSON_SAMPLE).encode()
+    mock_response = httpx.Response(200, content=json_bytes)
+    mock_response.request = httpx.Request("GET", "https://remotive.com/api/remote-jobs")
+
+    with patch("httpx.AsyncClient.get", return_value=mock_response):
+        leads = await adapter.fetch("remotive")
+
+    assert len(leads) == 2
+    assert any("ML" in l.title for l in leads)
+    assert all(l.platform == "remotive" for l in leads)
+
+
+async def test_json_adapter_returns_empty_on_http_error():
+    from services.lead_discovery import JSONFeedAdapter
+    import httpx
+
+    adapter = JSONFeedAdapter()
+
+    async def bad_get(*args, **kwargs):
+        raise httpx.ConnectError("connection refused")
+
+    with patch("httpx.AsyncClient.get", side_effect=bad_get):
+        leads = await adapter.fetch("remotive")
+
     assert leads == []
