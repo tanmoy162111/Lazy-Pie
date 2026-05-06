@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import Tree, { RawNodeDatum } from "react-d3-tree";
+import Tree from "react-d3-tree";
+import type { RawNodeDatum } from "react-d3-tree";
 import { useSSE } from "../hooks/useSSE";
 
 interface AgentNode {
@@ -53,9 +54,9 @@ function AgentNodeCard({ nodeDatum }: { nodeDatum: RawNodeDatum }) {
 
 export default function OrgChart() {
   const [treeData, setTreeData] = useState<RawNodeDatum | null>(null);
-  const [statusMap, setStatusMap] = useState<StatusMap>({});
   const [dataKey, setDataKey] = useState(0);
   const rawTreeRef = useRef<AgentNode | null>(null);
+  const statusMapRef = useRef<StatusMap>({});
 
   useEffect(() => {
     fetch("/api/agents/tree")
@@ -66,7 +67,9 @@ export default function OrgChart() {
           setTreeData(transformTree(data));
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.error("Failed to load org chart", error);
+      });
   }, []);
 
   const handleSSE = useCallback((data: string) => {
@@ -74,23 +77,23 @@ export default function OrgChart() {
       const agents: { agent_id: string; status: string }[] = JSON.parse(data);
       const newMap: StatusMap = {};
       agents.forEach((a) => { newMap[a.agent_id] = a.status; });
-      setStatusMap((prev) => {
-        const changed = JSON.stringify(prev) !== JSON.stringify(newMap);
-        if (changed && rawTreeRef.current) {
-          function applyStatus(node: AgentNode): AgentNode {
-            return {
-              ...node,
-              status: newMap[node.agent_id] ?? node.status,
-              children: (node.children ?? []).map(applyStatus),
-            };
-          }
-          rawTreeRef.current = applyStatus(rawTreeRef.current!);
-          setTreeData(transformTree(rawTreeRef.current));
-          setDataKey((k) => k + 1);
+      const changed = JSON.stringify(statusMapRef.current) !== JSON.stringify(newMap);
+      if (changed && rawTreeRef.current) {
+        function applyStatus(node: AgentNode): AgentNode {
+          return {
+            ...node,
+            status: newMap[node.agent_id] ?? node.status,
+            children: (node.children ?? []).map(applyStatus),
+          };
         }
-        return newMap;
-      });
-    } catch {}
+        statusMapRef.current = newMap;
+        rawTreeRef.current = applyStatus(rawTreeRef.current);
+        setTreeData(transformTree(rawTreeRef.current));
+        setDataKey((k) => k + 1);
+      }
+    } catch (error: unknown) {
+      console.error("Failed to parse agent status event", error);
+    }
   }, []);
 
   useSSE("/api/stream/agents", handleSSE);

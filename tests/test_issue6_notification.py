@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from db.schema import init_db, Base, WorkflowSignal, db_session
+from db.schema import Base, WorkflowSignal, db_session
 from services.notification_service import BoardNotificationService
 
 

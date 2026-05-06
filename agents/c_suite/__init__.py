@@ -1,9 +1,8 @@
-from typing import Optional, Any
-from pydantic import Field
-from datetime import datetime
 import logging
+from typing import Any
 
-from agents.base import HierarchicalAgent, Task, TaskResult, DepartmentReport, AgentState, Priority
+from agents.base import DepartmentReport, HierarchicalAgent, Task
+from agents.base import Priority as Priority
 from config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -47,7 +46,7 @@ class CTOAgent(HierarchicalAgent):
             "engineering.security.lead",
             "engineering.mobile.lead"
         ]
-    
+
     async def _execute(self, task: Task) -> Any:
         if "engineering" in task.title.lower() or "technical" in task.title.lower():
             return await self._handle_engineering_task(task)
@@ -55,7 +54,7 @@ class CTOAgent(HierarchicalAgent):
             return await self._handle_product_task(task)
         else:
             return {"status": "task executed", "task": task.title}
-    
+
     async def _handle_engineering_task(self, task: Task) -> dict:
         return {
             "department": "engineering",
@@ -63,14 +62,14 @@ class CTOAgent(HierarchicalAgent):
             "distributed_to": self._engineering_leads,
             "status": "distributed"
         }
-    
+
     async def _handle_product_task(self, task: Task) -> dict:
         return {
             "department": "product",
             "task": task.title,
             "status": "in_progress"
         }
-    
+
     async def get_department_status(self) -> DepartmentReport:
         return DepartmentReport(
             department="Engineering",
@@ -112,7 +111,7 @@ class CFOAgent(HierarchicalAgent):
         self._departments = ["finance", "operations"]
         self._budget_allocated = 0
         self._spending = 0
-    
+
     async def _execute(self, task: Task) -> Any:
         if "budget" in task.title.lower() or "financial" in task.title.lower():
             return await self._handle_financial_task(task)
@@ -120,24 +119,24 @@ class CFOAgent(HierarchicalAgent):
             return await self._handle_operations_task(task)
         else:
             return {"status": "task executed", "task": task.title}
-    
+
     async def _handle_financial_task(self, task: Task) -> dict:
         self._budget_allocated += 10000
-        
+
         return {
             "department": "finance",
             "task": task.title,
             "budget_allocated": self._budget_allocated,
             "status": "processed"
         }
-    
+
     async def _handle_operations_task(self, task: Task) -> dict:
         return {
             "department": "operations",
             "task": task.title,
             "status": "in_progress"
         }
-    
+
     async def get_department_status(self) -> DepartmentReport:
         return DepartmentReport(
             department="Finance",
@@ -146,7 +145,7 @@ class CFOAgent(HierarchicalAgent):
             tasks_completed=0,
             tasks_pending=0
         )
-    
+
     def get_budget_status(self) -> dict:
         return {
             "allocated": self._budget_allocated,
@@ -186,7 +185,7 @@ class CROAgent(HierarchicalAgent):
         self._departments = ["sales", "marketing"]
         self._sales_targets = []
         self._proposals_submitted = 0
-    
+
     async def _execute(self, task: Task) -> Any:
         if "sales" in task.title.lower() or "revenue" in task.title.lower():
             return await self._handle_sales_task(task)
@@ -194,24 +193,24 @@ class CROAgent(HierarchicalAgent):
             return await self._handle_marketing_task(task)
         else:
             return {"status": "task executed", "task": task.title}
-    
+
     async def _handle_sales_task(self, task: Task) -> dict:
         self._sales_targets.append(task.title)
-        
+
         return {
             "department": "sales",
             "task": task.title,
             "sales_targets": len(self._sales_targets),
             "status": "processed"
         }
-    
+
     async def _handle_marketing_task(self, task: Task) -> dict:
         return {
             "department": "marketing",
             "task": task.title,
             "status": "in_progress"
         }
-    
+
     async def get_department_status(self) -> DepartmentReport:
         return DepartmentReport(
             department="Sales",
@@ -220,7 +219,7 @@ class CROAgent(HierarchicalAgent):
             tasks_completed=0,
             tasks_pending=len(self._sales_targets)
         )
-    
+
     def get_sales_status(self) -> dict:
         return {
             "active_targets": len(self._sales_targets),
@@ -250,12 +249,12 @@ async def create_all_c_suite(session_factory=None):
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         c_suite = await create_all_c_suite()
-        
+
         for role, agent in c_suite.items():
             status = await agent.get_department_status()
             print(f"{role}: {status.department} - {status.status.value}")
-    
+
     asyncio.run(main())

@@ -1,5 +1,6 @@
 import pytest
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
+
 from api.main import create_app
 
 
@@ -31,8 +32,9 @@ class TestCreateDirective:
             "thread_id": "t1",
         })
         directive_id = resp.json()["id"]
-        from db.schema import db_session, DirectiveRecord
         from sqlalchemy.orm import sessionmaker
+
+        from db.schema import DirectiveRecord, db_session
         sf = sessionmaker(bind=app.state.engine)
         with db_session(sf) as session:
             row = session.query(DirectiveRecord).filter_by(id=directive_id).one()

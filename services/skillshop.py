@@ -1,13 +1,13 @@
-from enum import Enum
-from typing import Optional
-from datetime import datetime, UTC
-from pydantic import BaseModel, Field
 import logging
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 
-class SkillCategory(str, Enum):
+class SkillCategory(StrEnum):
     TECHNICAL = "technical"
     BUSINESS = "business"
     OPERATIONS = "operations"
@@ -20,10 +20,10 @@ class Skill(BaseModel):
     description: str
     category: SkillCategory
     skills_required: list[str] = Field(default_factory=list)
-    installed_by: Optional[str] = None
-    installed_at: Optional[datetime] = None
+    installed_by: str | None = None
+    installed_at: datetime | None = None
     status: str = "available"
-    
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -41,7 +41,7 @@ class Skillshop:
         self._skills = []
         self._skill_count = 0
         self._load_default_skills()
-    
+
     def _load_default_skills(self):
         default_skills = [
             Skill(
@@ -89,7 +89,7 @@ class Skillshop:
         ]
         self._skills.extend(default_skills)
         self._skill_count = len(default_skills)
-    
+
     async def add_skill(
         self,
         name: str,
@@ -98,7 +98,7 @@ class Skillshop:
         skills_required: list[str]
     ) -> Skill:
         self._skill_count += 1
-        
+
         skill = Skill(
             id=self._skill_count,
             name=name,
@@ -106,12 +106,12 @@ class Skillshop:
             category=category,
             skills_required=skills_required
         )
-        
+
         self._skills.append(skill)
         logger.info(f"Added skill: {name}")
         return skill
-    
-    async def install_skill(self, skill_id: int, agent_id: str) -> Optional[Skill]:
+
+    async def install_skill(self, skill_id: int, agent_id: str) -> Skill | None:
         for skill in self._skills:
             if skill.id == skill_id:
                 skill.installed_by = agent_id
@@ -120,7 +120,7 @@ class Skillshop:
                 logger.info(f"Skill {skill.name} installed by {agent_id}")
                 return skill
         return None
-    
+
     async def request_skill(
         self,
         skill_name: str,
@@ -128,7 +128,7 @@ class Skillshop:
         justification: str
     ) -> dict:
         logger.info(f"Agent {agent_id} requested skill: {skill_name}")
-        
+
         return {
             "skill_name": skill_name,
             "agent_id": agent_id,
@@ -136,19 +136,19 @@ class Skillshop:
             "status": "pending_approval",
             "requested_at": datetime.now(UTC).isoformat()
         }
-    
+
     def get_skills_by_category(self, category: SkillCategory) -> list[Skill]:
         return [s for s in self._skills if s.category == category]
-    
+
     def get_installed_skills(self, agent_id: str) -> list[Skill]:
         return [s for s in self._skills if s.installed_by == agent_id]
-    
+
     def get_available_skills(self) -> list[Skill]:
         return [s for s in self._skills if s.status == "available"]
-    
+
     def get_all_skills(self) -> list[Skill]:
         return self._skills.copy()
-    
+
     def search_skills(self, query: str) -> list[Skill]:
         query_lower = query.lower()
         return [
@@ -163,14 +163,14 @@ async def create_skillshop() -> Skillshop:
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         shop = await create_skillshop()
-        
+
         print(f"Total skills: {len(shop.get_all_skills())}")
         print(f"Available: {len(shop.get_available_skills())}")
-        
+
         result = await shop.request_skill("new_skill", "agent.1", "Need to handle new tasks")
         print(f"Request: {result}")
-    
+
     asyncio.run(main())

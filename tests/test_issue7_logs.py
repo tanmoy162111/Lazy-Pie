@@ -1,7 +1,8 @@
 import pytest
-from db.schema import AgentEvent, db_session
 from sqlalchemy.orm import sessionmaker
+
 from api.main import create_app
+from db.schema import AgentEvent, db_session
 
 
 @pytest.fixture

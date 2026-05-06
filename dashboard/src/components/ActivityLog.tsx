@@ -48,7 +48,9 @@ export default function ActivityLog() {
       if (!TRACKED_EVENTS.includes(entry.event_type)) return;
       setLastEventId(String(entry.id));
       setEntries((prev) => [entry, ...prev].slice(0, 100));
-    } catch {}
+    } catch (error: unknown) {
+      console.error("Failed to parse activity log event", error);
+    }
   }, []);
 
   useSSE("/api/stream/logs", handleSSE, { lastEventId });

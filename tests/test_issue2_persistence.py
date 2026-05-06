@@ -1,8 +1,9 @@
+
 import pytest
-from datetime import datetime, UTC
 from sqlalchemy.orm import sessionmaker
-from db.schema import Base, Agent, AgentEvent, Department, AgentStatus, init_db, db_session
-from agents.base import BaseAgent, Task, Priority, AgentState
+
+from agents.base import AgentState, BaseAgent, Priority, Task
+from db.schema import Agent, AgentEvent, AgentStatus, Department, db_session, init_db
 
 
 @pytest.fixture

@@ -1,13 +1,13 @@
-from enum import Enum
-from typing import Optional
-from datetime import datetime, UTC
-from pydantic import BaseModel, Field
 import logging
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 
-class ProposalStatus(str, Enum):
+class ProposalStatus(StrEnum):
     DRAFT = "draft"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
@@ -26,9 +26,9 @@ class Proposal(BaseModel):
     budget_estimate: str = ""
     status: ProposalStatus = ProposalStatus.DRAFT
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    submitted_at: Optional[datetime] = None
-    feedback: Optional[str] = None
-    
+    submitted_at: datetime | None = None
+    feedback: str | None = None
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -47,7 +47,7 @@ class ProposalGenerator:
     def __init__(self):
         self._proposals = []
         self._proposal_count = 0
-    
+
     async def generate_proposal(
         self,
         project_title: str,
@@ -56,7 +56,7 @@ class ProposalGenerator:
         budget: str
     ) -> Proposal:
         self._proposal_count += 1
-        
+
         cover_letter = f"""Dear Client,
 
 I am excited to submit my proposal for your {project_title} project.
@@ -76,7 +76,7 @@ I estimate this project will take 2-4 weeks depending on scope.
 Best regards,
 AI Development Team
 """
-        
+
         content = f"""## Project: {project_title}
 
 ## Requirements
@@ -93,7 +93,7 @@ AI Development Team
 ## Budget
 {budget}
 """
-        
+
         proposal = Proposal(
             id=self._proposal_count,
             project_id=self._proposal_count,
@@ -103,17 +103,17 @@ AI Development Team
             timeline="2-4 weeks",
             budget_estimate=budget
         )
-        
+
         self._proposals.append(proposal)
-        
+
         logger.info(f"Generated proposal #{proposal.id}: {project_title}")
         return proposal
-    
+
     async def update_proposal_status(
         self,
         proposal_id: int,
         status: ProposalStatus
-    ) -> Optional[Proposal]:
+    ) -> Proposal | None:
         for proposal in self._proposals:
             if proposal.id == proposal_id:
                 proposal.status = status
@@ -121,21 +121,21 @@ AI Development Team
                     proposal.submitted_at = datetime.now(UTC)
                 return proposal
         return None
-    
+
     def get_pending_proposals(self) -> list[Proposal]:
         return [p for p in self._proposals if p.status == ProposalStatus.PENDING_APPROVAL]
-    
+
     def get_submitted_proposals(self) -> list[Proposal]:
         return [p for p in self._proposals if p.status == ProposalStatus.SUBMITTED]
-    
+
     def get_all_proposals(self) -> list[Proposal]:
         return self._proposals.copy()
-    
+
     def get_win_rate(self) -> float:
         submitted = self.get_submitted_proposals()
         if not submitted:
             return 0.0
-        
+
         won = [p for p in submitted if p.status == ProposalStatus.WON]
         return len(won) / len(submitted) if submitted else 0.0
 
@@ -146,19 +146,19 @@ async def create_proposal_generator() -> ProposalGenerator:
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         generator = await create_proposal_generator()
-        
+
         proposal = await generator.generate_proposal(
             project_title="Build React Website",
             project_description="Need a modern React website with TypeScript",
             skills_required=["React", "TypeScript", "Node.js"],
             budget="$2000"
         )
-        
+
         print(f"Created proposal: {proposal.id}")
         print(f"Status: {proposal.status.value}")
         print(f"Win rate: {generator.get_win_rate():.1%}")
-    
+
     asyncio.run(main())

@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from db.schema import WorkflowRun, WorkflowSignal, TaskRun, db_session
+from db.schema import TaskRun, WorkflowRun, WorkflowSignal, db_session
 
 
 @pytest.fixture
@@ -88,7 +88,7 @@ def test_reject_gate_cancels_workflow(client, app):
 
 
 def test_get_task_by_id_returns_detail(client):
-    from db.schema import WorkflowRun, TaskRun, db_session
+    from db.schema import TaskRun, db_session
     app = create_app(db_path=":memory:")
     with TestClient(app) as tc:
         wf_id = tc.post("/workflows", json={"directive": "t", "workflow_type": "t"}).json()["id"]

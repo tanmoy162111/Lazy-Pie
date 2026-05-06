@@ -49,3 +49,18 @@ def test_short_key_raises_on_settings_load():
     from config.settings import Settings
     with pytest.raises((ValidationError, ValueError)):
         Settings(api_secret_key="tooshort")
+
+
+def test_sse_no_key_returns_403(app_with_auth):
+    r = app_with_auth.get("/stream/logs")
+    assert r.status_code == 403
+
+
+def test_sse_valid_query_param_accepted(app_with_auth):
+    r = app_with_auth.get(f"/stream/logs?api_key={VALID_KEY}")
+    assert r.status_code == 200
+
+
+def test_sse_valid_header_beats_no_query_param(app_with_auth):
+    r = app_with_auth.get("/stream/logs", headers={"X-API-Key": VALID_KEY})
+    assert r.status_code == 200

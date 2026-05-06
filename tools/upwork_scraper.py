@@ -1,18 +1,17 @@
-import re
-from enum import Enum
-from typing import Optional
-from datetime import datetime, UTC
 import logging
+import re
+from datetime import UTC, datetime
+from enum import StrEnum
 
 logger = logging.getLogger(__name__)
 
 
-class ProjectPlatform(str, Enum):
+class ProjectPlatform(StrEnum):
     UPWORK = "upwork"
     FREELANCER = "freelancer"
 
 
-class ProjectStatus(str, Enum):
+class ProjectStatus(StrEnum):
     DISCOVERED = "discovered"
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
@@ -25,9 +24,9 @@ class Project:
         title: str,
         platform: str,
         url: str,
-        budget: Optional[str] = None,
-        description: Optional[str] = None,
-        skills_required: Optional[list[str]] = None
+        budget: str | None = None,
+        description: str | None = None,
+        skills_required: list[str] | None = None
     ):
         self.id = id(self)
         self.title = title
@@ -38,7 +37,7 @@ class Project:
         self.skills_required = skills_required or []
         self.status = ProjectStatus.DISCOVERED
         self.discovered_at = datetime.now(UTC)
-    
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -53,7 +52,7 @@ class Project:
         }
 
 
-def _parse_budget_lower(budget_str: str) -> Optional[float]:
+def _parse_budget_lower(budget_str: str) -> float | None:
     """Return the first numeric value from strings like '$500', '$500-$5000'."""
     nums = re.findall(r'\d+', budget_str.replace(',', ''))
     return float(nums[0]) if nums else None
@@ -68,12 +67,12 @@ class DiscoveryAgent:
             "web development", "mobile app", "Vue", "Angular",
             "Django", "FastAPI", "SQL", "database"
         ]
-    
+
     async def discover_projects(self, platform: str, max_results: int = 10) -> list[Project]:
         logger.info(f"Scanning {platform} for projects...")
-        
+
         projects = []
-        
+
         for query in self._search_queries[:max_results]:
             project = Project(
                 title=f"Build {query} project",
@@ -84,21 +83,21 @@ class DiscoveryAgent:
                 skills_required=[query]
             )
             projects.append(project)
-        
+
         self._projects.extend(projects)
         self._last_scan = datetime.now(UTC)
-        
+
         logger.info(f"Discovered {len(projects)} projects from {platform}")
         return projects
-    
+
     async def filter_by_skills(self, skills: list[str]) -> list[Project]:
         filtered = []
         for project in self._projects:
             if any(skill.lower() in [s.lower() for s in project.skills_required] for skill in skills):
                 filtered.append(project)
         return filtered
-    
-    async def filter_by_budget(self, min_budget: Optional[str] = None, max_budget: Optional[str] = None) -> list[Project]:
+
+    async def filter_by_budget(self, min_budget: str | None = None, max_budget: str | None = None) -> list[Project]:
         min_val = _parse_budget_lower(min_budget) if min_budget else None
         max_val = _parse_budget_lower(max_budget) if max_budget else None
         filtered = []
@@ -112,18 +111,18 @@ class DiscoveryAgent:
                 continue
             filtered.append(p)
         return filtered
-    
+
     def get_relevant_projects(self, relevance_threshold: float = 0.5) -> list[Project]:
         return [p for p in self._projects if p.skills_required]
-    
+
     def get_all_projects(self) -> list[Project]:
         return self._projects.copy()
-    
+
     def get_projects_by_platform(self, platform: str) -> list[Project]:
         return [p for p in self._projects if p.platform == platform]
-    
+
     @property
-    def last_scan(self) -> Optional[datetime]:
+    def last_scan(self) -> datetime | None:
         return self._last_scan
 
 
@@ -131,7 +130,7 @@ class MockScraper:
     @staticmethod
     async def scrape_upwork(query: str, max_results: int = 10) -> list[dict]:
         logger.info(f"Scraping Upwork for: {query}")
-        
+
         return [
             {
                 "title": f"Build {query} Application",
@@ -142,11 +141,11 @@ class MockScraper:
             }
             for i in range(max_results)
         ]
-    
+
     @staticmethod
     async def scrape_freelancer(query: str, max_results: int = 10) -> list[dict]:
         logger.info(f"Scraping Freelancer for: {query}")
-        
+
         return [
             {
                 "title": f"{query} Project",
@@ -165,16 +164,16 @@ async def create_discovery_agent() -> DiscoveryAgent:
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         agent = await create_discovery_agent()
-        
+
         await agent.discover_projects("upwork", max_results=5)
-        
+
         projects = agent.get_all_projects()
         print(f"Total projects: {len(projects)}")
-        
+
         for p in projects[:3]:
             print(f"  - {p.title} ({p.platform}): {p.budget}")
-    
+
     asyncio.run(main())

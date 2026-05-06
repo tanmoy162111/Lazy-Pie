@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 
 interface ApprovalItem {
   gate_id: string;
@@ -12,12 +12,15 @@ type Toast = { id: number; message: string; type: "success" | "error" };
 export default function ApprovalQueue() {
   const [items, setItems] = useState<ApprovalItem[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextToastId = useRef(0);
 
   const fetchPending = useCallback(() => {
     fetch("/approvals/pending")
       .then((r) => r.json())
       .then((data) => setItems(Array.isArray(data) ? data : []))
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.error("Failed to load pending approvals", error);
+      });
   }, []);
 
   useEffect(() => {
@@ -27,7 +30,8 @@ export default function ApprovalQueue() {
   }, [fetchPending]);
 
   const addToast = (message: string, type: "success" | "error") => {
-    const id = Date.now();
+    nextToastId.current += 1;
+    const id = nextToastId.current;
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3000);
   };

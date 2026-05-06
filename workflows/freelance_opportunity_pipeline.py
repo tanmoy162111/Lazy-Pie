@@ -1,13 +1,11 @@
 # workflows/freelance_opportunity_pipeline.py
 import hashlib
 import json
-import os
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from db.schema import AgentEvent, TaskRun, WorkflowRun, WorkflowSignal, db_session
 from orchestrator.company_orchestrator import CompanyOrchestrator
-from agents.base import Task, TaskResult
-from db.schema import WorkflowRun, TaskRun, WorkflowSignal, AgentEvent, db_session
 
 MOCK_PROJECTS = [
     {"title": "Build React Dashboard", "description": "react typescript frontend dashboard", "budget": "$1500"},

@@ -1,13 +1,13 @@
-from enum import Enum
-from typing import Optional
-from datetime import datetime, UTC
-from pydantic import BaseModel, Field
 import logging
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 
-class NotificationType(str, Enum):
+class NotificationType(StrEnum):
     PROPOSAL = "proposal"
     PROJECT = "project"
     DIRECTIVE = "directive"
@@ -22,7 +22,7 @@ class Notification(BaseModel):
     content: str
     priority: str = "normal"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    read_at: Optional[datetime] = None
+    read_at: datetime | None = None
     action_required: bool = False
 
 
@@ -31,7 +31,7 @@ class BoardNotificationService:
         self._notifications = []
         self._notification_count = 0
         self._session_factory = session_factory
-    
+
     async def notify(
         self,
         notification_type: NotificationType,
@@ -41,7 +41,7 @@ class BoardNotificationService:
         action_required: bool = False
     ) -> Notification:
         self._notification_count += 1
-        
+
         notification = Notification(
             id=self._notification_count,
             notification_type=notification_type,
@@ -50,12 +50,12 @@ class BoardNotificationService:
             priority=priority,
             action_required=action_required
         )
-        
+
         self._notifications.append(notification)
-        
+
         logger.info(f"Board notification #{notification.id}: {title}")
         return notification
-    
+
     async def notify_proposal_approval(self, proposal_id: int, project_title: str, summary: str) -> Notification:
         return await self.notify(
             notification_type=NotificationType.PROPOSAL,
@@ -64,7 +64,7 @@ class BoardNotificationService:
             priority="high",
             action_required=True
         )
-    
+
     async def notify_directive(self, directive: str) -> Notification:
         return await self.notify(
             notification_type=NotificationType.DIRECTIVE,
@@ -72,7 +72,7 @@ class BoardNotificationService:
             content=directive,
             priority="high"
         )
-    
+
     async def notify_project_discovered(self, project_title: str, budget: str) -> Notification:
         return await self.notify(
             notification_type=NotificationType.PROJECT,
@@ -80,14 +80,14 @@ class BoardNotificationService:
             content=f"Budget: {budget}",
             priority="normal"
         )
-    
-    async def mark_as_read(self, notification_id: int) -> Optional[Notification]:
+
+    async def mark_as_read(self, notification_id: int) -> Notification | None:
         for notification in self._notifications:
             if notification.id == notification_id:
                 notification.read_at = datetime.now(UTC)
                 return notification
         return None
-    
+
     async def request_approval(
         self,
         workflow_run_id: int,
@@ -97,8 +97,9 @@ class BoardNotificationService:
         if self._session_factory is None:
             raise RuntimeError("request_approval requires a session_factory")
 
-        from db.schema import WorkflowSignal, db_session
         import json
+
+        from db.schema import WorkflowSignal, db_session
 
         with db_session(self._session_factory) as session:
             sig = WorkflowSignal(
@@ -121,7 +122,7 @@ class BoardNotificationService:
         return {"gate_id": gate_id, "workflow_run_id": workflow_run_id}
 
     async def approve_item(self, gate_id: str, approved: bool = True) -> dict:
-        from db.schema import WorkflowSignal, WorkflowRun, AgentEvent, db_session
+        from db.schema import AgentEvent, WorkflowRun, WorkflowSignal, db_session
 
         if self._session_factory is None:
             raise RuntimeError("approve_item requires a session_factory")
@@ -152,8 +153,9 @@ class BoardNotificationService:
     def get_pending_approvals(self) -> list[dict]:
         if self._session_factory is None:
             return []
-        from db.schema import WorkflowSignal, db_session
         import json
+
+        from db.schema import WorkflowSignal, db_session
         with db_session(self._session_factory) as session:
             sigs = session.query(WorkflowSignal).filter(
                 WorkflowSignal.signal_type == "approval",
@@ -168,13 +170,13 @@ class BoardNotificationService:
                 }
                 for s in sigs
             ]
-    
+
     def get_unread_notifications(self) -> list[Notification]:
         return [n for n in self._notifications if n.read_at is None]
-    
+
     def get_all_notifications(self) -> list[Notification]:
         return self._notifications.copy()
-    
+
     def get_action_required(self) -> list[Notification]:
         return [n for n in self._notifications if n.action_required and n.read_at is None]
 
@@ -187,7 +189,7 @@ if __name__ == "__main__":
     import asyncio
 
     async def main():
-        service = await create_notification_service()
+        await create_notification_service()
 
         # request_approval now requires a session_factory and DB-backed workflow_run_id
         print("BoardNotificationService loaded — use with a session_factory for approvals.")

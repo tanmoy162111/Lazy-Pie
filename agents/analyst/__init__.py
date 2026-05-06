@@ -1,6 +1,7 @@
 # agents/analyst/__init__.py
 import json
-from agents.base import BaseAgent, Task, TaskResult
+
+from agents.base import BaseAgent, Task
 
 
 class AnalystAgent(BaseAgent):

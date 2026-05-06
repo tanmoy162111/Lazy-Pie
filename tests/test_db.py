@@ -1,9 +1,23 @@
+
 import pytest
-from datetime import datetime
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import sessionmaker
+
 from db.schema import (
-    Base, Agent, Department, Project, Proposal, Skill, LearningLog, DirectiveRecord, Message,
-    AgentStatus, ProjectStatus, ProposalStatus, get_engine, get_session, init_db
+    Agent,
+    AgentStatus,
+    Base,
+    Department,
+    DirectiveRecord,
+    LearningLog,
+    Message,
+    Project,
+    ProjectStatus,
+    Proposal,
+    ProposalStatus,
+    Skill,
+    get_engine,
+    init_db,
 )
 
 
@@ -16,8 +30,8 @@ def engine():
 
 @pytest.fixture
 def session(engine):
-    Session = sessionmaker(bind=engine)
-    s = Session()
+    session_class = sessionmaker(bind=engine)
+    s = session_class()
     yield s
     s.close()
 
@@ -27,20 +41,20 @@ class TestDepartment:
         dept = Department(name="Engineering")
         session.add(dept)
         session.commit()
-        
+
         assert dept.id is not None
         assert dept.name == "Engineering"
         assert dept.created_at is not None
-    
+
     def test_department_hierarchy(self, session):
         parent = Department(name="Company")
         session.add(parent)
         session.commit()
-        
+
         child = Department(name="Engineering", parent_department_id=parent.id)
         session.add(child)
         session.commit()
-        
+
         assert child.parent_department_id == parent.id
 
 
@@ -49,7 +63,7 @@ class TestAgent:
         dept = Department(name="Engineering")
         session.add(dept)
         session.commit()
-        
+
         agent = Agent(
             agent_id="engineering.lead",
             name="Engineering Lead",
@@ -58,16 +72,16 @@ class TestAgent:
         )
         session.add(agent)
         session.commit()
-        
+
         assert agent.id is not None
         assert agent.agent_id == "engineering.lead"
         assert agent.status == AgentStatus.IDLE
-    
+
     def test_agent_manager_relationship(self, session):
         dept = Department(name="Engineering")
         session.add(dept)
         session.commit()
-        
+
         manager = Agent(
             agent_id="engineering.lead",
             name="Engineering Lead",
@@ -76,7 +90,7 @@ class TestAgent:
         )
         session.add(manager)
         session.commit()
-        
+
         report = Agent(
             agent_id="engineering.senior",
             name="Senior Engineer",
@@ -86,7 +100,7 @@ class TestAgent:
         )
         session.add(report)
         session.commit()
-        
+
         assert report.manager_id == manager.id
         assert report.id in [s.id for s in report.manager.subordinates]
 
@@ -102,7 +116,7 @@ class TestProject:
         )
         session.add(project)
         session.commit()
-        
+
         assert project.id is not None
         assert project.title == "Build a website"
         assert project.status == ProjectStatus.DISCOVERED
@@ -117,7 +131,7 @@ class TestProposal:
         )
         session.add(project)
         session.commit()
-        
+
         proposal = Proposal(
             project_id=project.id,
             content="We can build this for you...",
@@ -125,7 +139,7 @@ class TestProposal:
         )
         session.add(proposal)
         session.commit()
-        
+
         assert proposal.id is not None
         assert proposal.content == "We can build this for you..."
         assert proposal.status == ProposalStatus.DRAFT
@@ -140,7 +154,7 @@ class TestSkill:
         )
         session.add(skill)
         session.commit()
-        
+
         assert skill.id is not None
         assert skill.name == "web_development"
 
@@ -150,7 +164,7 @@ class TestLearningLog:
         dept = Department(name="Engineering")
         session.add(dept)
         session.commit()
-        
+
         agent = Agent(
             agent_id="test.agent",
             name="Test Agent",
@@ -159,7 +173,7 @@ class TestLearningLog:
         )
         session.add(agent)
         session.commit()
-        
+
         log = LearningLog(
             agent_id=agent.agent_id,
             feedback="Good performance",
@@ -168,7 +182,7 @@ class TestLearningLog:
         )
         session.add(log)
         session.commit()
-        
+
         assert log.id is not None
         assert log.score == 0.85
 
@@ -184,7 +198,7 @@ class TestMessage:
         )
         session.add(message)
         session.commit()
-        
+
         assert message.id is not None
         assert message.message_type == "directive"
         assert message.priority == "high"
@@ -205,12 +219,6 @@ class TestDirective:
 
 
 # ── New schema tests ────────────────────────────────────────────────────────
-
-from sqlalchemy import inspect as sa_inspect
-from db.schema import (
-    WorkflowRun, TaskRun, WorkflowSignal,
-)
-
 
 def _make_engine():
     engine = get_engine(":memory:")
@@ -258,8 +266,10 @@ def test_writes_via_asyncio_gather_no_error():
     # DB writes are synchronous inside each coroutine so they serialise naturally;
     # this guards against import/session errors when called from async context.
     import asyncio
+
     from sqlalchemy.orm import sessionmaker
-    from db.schema import db_session, AgentEvent
+
+    from db.schema import AgentEvent, db_session
 
     engine = get_engine(":memory:")
     init_db(engine)

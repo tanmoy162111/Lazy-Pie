@@ -1,9 +1,15 @@
 import pytest
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy import text, inspect
+
 from db.schema import (
-    Base, Agent, AgentEvent, AgentStatus, Department,
-    get_engine, init_db, prune_agent_events, db_session
+    Agent,
+    AgentEvent,
+    Department,
+    db_session,
+    get_engine,
+    init_db,
+    prune_agent_events,
 )
 
 
@@ -16,8 +22,8 @@ def engine():
 
 @pytest.fixture
 def session_factory(engine):
-    Session = sessionmaker(bind=engine)
-    return Session
+    session_class = sessionmaker(bind=engine)
+    return session_class
 
 
 class TestAgentEventModel:
@@ -70,7 +76,6 @@ class TestAgentNewColumns:
 
 class TestWALMode:
     def test_wal_pragma_applied(self, tmp_path):
-        import os
         db_file = str(tmp_path / "test_wal.db")
         e = get_engine(db_file)
         init_db(engine=e)

@@ -1,9 +1,7 @@
-from typing import Optional
-from datetime import datetime
 import logging
 
+from agents.base import BaseAgent, HierarchicalAgent, Task
 from config.settings import settings
-from agents.base import BaseAgent, HierarchicalAgent, Task, TaskResult, AgentState, Priority
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +23,7 @@ class SalesDirector(HierarchicalAgent):
             "salesops": ["sales.salesops.lead"]
         }
         self._leads_generated = 0
-    
+
     async def _execute(self, task: Task) -> dict:
         logger.info(f"Sales Director processing: {task.title}")
         return {
@@ -33,7 +31,7 @@ class SalesDirector(HierarchicalAgent):
             "task": task.title,
             "status": "assigned"
         }
-    
+
     def get_metrics(self) -> dict:
         return {"leads_generated": self._leads_generated}
 
@@ -50,7 +48,7 @@ class BDLead(BaseAgent):
             session_factory=session_factory,
         )
         self._discovered_projects = []
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "BD",
@@ -71,7 +69,7 @@ class AccountManager(BaseAgent):
             session_factory=session_factory,
         )
         self._accounts = []
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"team": "Account Management", "task": task.title}
 
@@ -88,7 +86,7 @@ class SalesOps(BaseAgent):
             session_factory=session_factory,
         )
         self._pipelines = []
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"team": "SalesOps", "task": task.title}
 
@@ -109,7 +107,7 @@ class MarketingDirector(HierarchicalAgent):
             "growth": ["marketing.growth.lead"],
             "brand": ["marketing.brand.lead"]
         }
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"department": "Marketing", "task": task.title}
 
@@ -125,7 +123,7 @@ class ContentLead(BaseAgent):
             model_preference=settings.model_quick,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"team": "Content", "task": task.title}
 
@@ -141,7 +139,7 @@ class GrowthLead(BaseAgent):
             model_preference=settings.model_quick,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"team": "Growth", "task": task.title}
 
@@ -157,7 +155,7 @@ class BrandLead(BaseAgent):
             model_preference=settings.model_quick,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {"team": "Brand", "task": task.title}
 
@@ -182,10 +180,10 @@ async def create_marketing_team(session_factory=None):
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         sales = await create_sales_team()
         marketing = await create_marketing_team()
         print(f"Sales: {len(sales)} agents, Marketing: {len(marketing)} agents")
-    
+
     asyncio.run(main())

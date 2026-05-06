@@ -1,8 +1,9 @@
 import pytest
-from httpx import AsyncClient, ASGITransport
-from db.schema import Agent, Department, AgentStatus, db_session
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.orm import sessionmaker
+
 from api.main import create_app
+from db.schema import Agent, AgentStatus, Department, db_session
 
 
 @pytest.fixture

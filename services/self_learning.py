@@ -1,6 +1,5 @@
-from typing import Optional
-from datetime import datetime, UTC
 import logging
+from datetime import UTC, datetime
 
 from agents.base import Feedback
 from db.schema import LearningLog, db_session
@@ -55,26 +54,26 @@ class SelfLearning:
                     ))
             except Exception as e:
                 logger.error(f"Failed to persist feedback: {e}")
-        
+
         if feedback.agent_id not in self._performance_metrics:
             self._performance_metrics[feedback.agent_id] = {
                 "total_feedback": 0,
                 "avg_score": 0.0,
                 "scores": []
             }
-        
+
         metrics = self._performance_metrics[feedback.agent_id]
         metrics["total_feedback"] += 1
         metrics["scores"].append(feedback.score)
         metrics["avg_score"] = sum(metrics["scores"]) / len(metrics["scores"])
-        
+
         logger.info(f"Recorded feedback for {feedback.agent_id}: {feedback.score}")
-        
+
         if feedback.score < 0.7:
             await self._generate_improvement_suggestion(feedback)
-        
+
         return {"status": "recorded", "score": feedback.score}
-    
+
     async def _generate_improvement_suggestion(self, feedback: Feedback) -> dict:
         suggestion = {
             "agent_id": feedback.agent_id,
@@ -83,59 +82,59 @@ class SelfLearning:
             "priority": "high" if feedback.score < 0.5 else "medium",
             "created_at": datetime.now(UTC).isoformat()
         }
-        
+
         self._improvement_suggestions.append(suggestion)
-        
+
         return suggestion
-    
-    async def get_agent_performance(self, agent_id: str) -> Optional[dict]:
+
+    async def get_agent_performance(self, agent_id: str) -> dict | None:
         if agent_id not in self._performance_metrics:
             return None
-        
+
         metrics = self._performance_metrics[agent_id]
-        
+
         return {
             "agent_id": agent_id,
             "total_feedback": metrics["total_feedback"],
             "average_score": metrics["avg_score"],
             "trend": self._calculate_trend(agent_id)
         }
-    
+
     def _calculate_trend(self, agent_id: str) -> str:
         if agent_id not in self._performance_metrics:
             return "unknown"
-        
+
         scores = self._performance_metrics[agent_id].get("scores", [])
-        
+
         if len(scores) < 2:
             return "insufficient_data"
-        
+
         recent = scores[-3:]
         if recent[-1] > recent[0]:
             return "improving"
         elif recent[-1] < recent[0]:
             return "declining"
         return "stable"
-    
+
     async def get_all_metrics(self) -> dict:
         return {
             "agents_tracked": len(self._performance_metrics),
             "total_feedback": len(self._feedback_logs),
             "agent_metrics": self._performance_metrics
         }
-    
-    def get_suggestions(self, agent_id: Optional[str] = None) -> list[dict]:
+
+    def get_suggestions(self, agent_id: str | None = None) -> list[dict]:
         if agent_id:
             return [s for s in self._improvement_suggestions if s.get("agent_id") == agent_id]
         return self._improvement_suggestions.copy()
-    
+
     async def checkpoint_state(self, agent_id: str, state: dict) -> dict:
         checkpoint = {
             "agent_id": agent_id,
             "state": state,
             "timestamp": datetime.now(UTC).isoformat()
         }
-        
+
         logger.info(f"Checkpoint created for {agent_id}")
         return checkpoint
 
@@ -146,21 +145,21 @@ async def create_self_learning(session_factory=None) -> SelfLearning:
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         learning = await create_self_learning()
-        
+
         feedback = Feedback(
             agent_id="engineer.1",
             content="Good code quality",
             score=0.85,
             source="review"
         )
-        
+
         result = await learning.record_feedback(feedback)
         print(f"Result: {result}")
-        
+
         performance = await learning.get_agent_performance("engineer.1")
         print(f"Performance: {performance}")
-    
+
     asyncio.run(main())

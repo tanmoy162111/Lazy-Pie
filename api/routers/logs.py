@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import logging
 
@@ -26,7 +27,7 @@ async def stream_logs(
     if secret:
         header_key = request.headers.get("X-API-Key")
         effective_key = header_key or api_key
-        if effective_key != secret:
+        if not hmac.compare_digest(effective_key or "", secret):
             raise HTTPException(status_code=403, detail="Invalid API key")
 
     sf: sessionmaker = request.app.state.session_factory

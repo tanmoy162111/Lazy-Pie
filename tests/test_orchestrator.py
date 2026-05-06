@@ -1,12 +1,13 @@
 # tests/test_orchestrator.py
 import asyncio
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from db.schema import init_db, WorkflowRun, TaskRun, AgentEvent, Base
-from orchestrator.company_orchestrator import CompanyOrchestrator
 from agents.base import BaseAgent, Task, TaskResult
+from db.schema import AgentEvent, Base, TaskRun, WorkflowRun
+from orchestrator.company_orchestrator import CompanyOrchestrator
 
 
 class MockAgent(BaseAgent):

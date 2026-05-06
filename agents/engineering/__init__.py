@@ -1,8 +1,6 @@
-from typing import Optional
-from datetime import datetime
 import logging
 
-from agents.base import BaseAgent, HierarchicalAgent, Task, TaskResult, AgentState, Priority
+from agents.base import BaseAgent, HierarchicalAgent, Task
 from config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -44,7 +42,7 @@ class EngineeringDirector(HierarchicalAgent):
             "security": ["engineering.security.lead"],
             "mobile": ["engineering.mobile.lead"]
         }
-    
+
     async def _execute(self, task: Task) -> dict:
         logger.info(f"Engineering Director processing: {task.title}")
         return {
@@ -66,7 +64,7 @@ class FrontendLead(BaseAgent):
             model_preference=settings.model_code,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "Frontend",
@@ -86,7 +84,7 @@ class BackendLead(BaseAgent):
             model_preference=settings.model_code,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "Backend",
@@ -106,7 +104,7 @@ class DevOpsLead(BaseAgent):
             model_preference=settings.model_quick,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "DevOps",
@@ -126,7 +124,7 @@ class QALead(BaseAgent):
             model_preference=settings.model_quick,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "QA",
@@ -146,7 +144,7 @@ class SecurityLead(BaseAgent):
             model_preference=settings.model_reasoning,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "Security",
@@ -166,7 +164,7 @@ class MobileLead(BaseAgent):
             model_preference=settings.model_code,
             session_factory=session_factory,
         )
-    
+
     async def _execute(self, task: Task) -> dict:
         return {
             "team": "Mobile",
@@ -189,12 +187,12 @@ async def create_engineering_team(session_factory=None):
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         team = await create_engineering_team()
         print(f"Engineering team created: {len(team)} agents")
-        
+
         for agent_id, agent in team.items():
             print(f"  - {agent_id}: {agent.name}")
-    
+
     asyncio.run(main())

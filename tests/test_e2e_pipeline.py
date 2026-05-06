@@ -1,15 +1,15 @@
 # tests/test_e2e_pipeline.py
 import asyncio
-import json
 import tracemalloc
-import pytest
 from pathlib import Path
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from db.schema import Base, WorkflowRun, TaskRun, WorkflowSignal, AgentEvent, db_session
-from orchestrator import CompanyOrchestrator
 from agents.analyst import AnalystAgent
+from db.schema import Base, TaskRun, WorkflowRun, WorkflowSignal, db_session
+from orchestrator import CompanyOrchestrator
 from workflows.freelance_opportunity_pipeline import FreelanceOpportunityPipeline
 
 
@@ -38,7 +38,7 @@ async def test_full_pipeline_completes(tmp_path):
     # Grant approval — consume the signal (workflow stays AWAITING_APPROVAL, resume accepts it)
     with db_session(sf) as s:
         sig = s.query(WorkflowSignal).filter_by(workflow_run_id=wf.id).first()
-        from datetime import datetime, UTC
+        from datetime import UTC, datetime
         sig.consumed_at = datetime.now(UTC)
 
     completed_wf = await pipeline.resume_after_approval(wf.id)
@@ -88,7 +88,7 @@ async def test_idempotency_key_prevents_double_export(tmp_path):
 
     with db_session(sf) as s:
         sig = s.query(WorkflowSignal).filter_by(workflow_run_id=wf.id).first()
-        from datetime import datetime, UTC
+        from datetime import UTC, datetime
         sig.consumed_at = datetime.now(UTC)
 
     # Resume twice — second call should be a no-op (workflow already COMPLETED)
@@ -136,7 +136,7 @@ async def test_peak_memory_under_2gb(tmp_path):
     agents = {"analyst": AnalystAgent()}
     orch = CompanyOrchestrator(session_factory=sf, agent_registry=agents)
     pipeline = FreelanceOpportunityPipeline(orchestrator=orch, output_dir=str(tmp_path))
-    wf = await pipeline.run("memory test")
+    await pipeline.run("memory test")
 
     snapshot_after = tracemalloc.take_snapshot()
     tracemalloc.stop()

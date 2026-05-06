@@ -1,13 +1,14 @@
-from pydantic import BaseModel, Field
-from typing import Optional, Literal, Any
-from datetime import datetime, UTC
-from enum import Enum
 import logging
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 
-class AgentType(str, Enum):
+class AgentType(StrEnum):
     CEO = "ceo"
     C_SUITE = "c_suite"
     DIRECTOR = "director"
@@ -17,14 +18,14 @@ class AgentType(str, Enum):
     JUNIOR = "junior"
 
 
-class AgentState(str, Enum):
+class AgentState(StrEnum):
     IDLE = "idle"
     ACTIVE = "active"
     BUSY = "busy"
     ERROR = "error"
 
 
-class Priority(str, Enum):
+class Priority(StrEnum):
     LOW = "low"
     NORMAL = "normal"
     HIGH = "high"
@@ -37,14 +38,14 @@ class Directive(BaseModel):
     source: str = "board"
     status: Literal["pending", "in_progress", "completed", "cancelled"] = "pending"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
 
 class Task(BaseModel):
     id: int
     title: str
     description: str
-    assignee: Optional[str] = None
+    assignee: str | None = None
     status: Literal["pending", "in_progress", "completed"] = "pending"
     priority: Priority = Priority.NORMAL
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -63,8 +64,8 @@ class StatusReport(BaseModel):
 class TaskResult(BaseModel):
     task_id: int
     success: bool
-    output: Optional[Any] = None
-    error: Optional[str] = None
+    output: Any | None = None
+    error: str | None = None
     completed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -73,7 +74,7 @@ class Feedback(BaseModel):
     content: str
     score: float = Field(ge=0.0, le=1.0)
     source: str
-    category: Optional[str] = None
+    category: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -93,9 +94,9 @@ class BaseAgent:
         agent_id: str,
         name: str,
         role: str,
-        department: Optional[str] = None,
-        manager_id: Optional[str] = None,
-        model_preference: Optional[str] = None,
+        department: str | None = None,
+        manager_id: str | None = None,
+        model_preference: str | None = None,
         session_factory=None,
     ):
         self.agent_id = agent_id
@@ -106,17 +107,18 @@ class BaseAgent:
         self.model_preference = model_preference
         self._session_factory = session_factory
         self.state = AgentState.IDLE
-        self.current_task: Optional[Task] = None
+        self.current_task: Task | None = None
         self.subordinates: list[str] = []
         self.skills: list[str] = []
         self._history: list[dict] = []
-        
+
         logger.info(f"Agent initialized: {agent_id} - {name} ({role})")
-    
+
     async def _persist_state(self, new_state: "AgentState") -> None:
         if not self._session_factory:
             return
-        from db.schema import Agent as AgentRow, AgentEvent, AgentStatus, db_session
+        from db.schema import Agent as AgentRow
+        from db.schema import AgentEvent, AgentStatus, db_session
         status_map = {
             AgentState.IDLE: AgentStatus.IDLE,
             AgentState.ACTIVE: AgentStatus.ACTIVE,
@@ -148,7 +150,7 @@ class BaseAgent:
             "timestamp": datetime.now(UTC).isoformat()
         })
         return True
-    
+
     async def execute_task(self, task: Task) -> TaskResult:
         self.state = AgentState.BUSY
         self.current_task = task
@@ -178,10 +180,10 @@ class BaseAgent:
             logger.error(f"{self.agent_id} task failed: {e}")
 
             return TaskResult(task_id=task.id, success=False, error=str(e))
-    
+
     async def _execute(self, task: Task) -> Any:
         raise NotImplementedError("Subclasses must implement _execute")
-    
+
     async def report_status(self) -> StatusReport:
         return StatusReport(
             agent_id=self.agent_id,
@@ -189,26 +191,26 @@ class BaseAgent:
             message=f"Currently {self.state.value}",
             tasks_pending=1 if self.current_task else 0
         )
-    
+
     async def learn(self, feedback: Feedback) -> bool:
         logger.info(f"{self.agent_id} received feedback: {feedback.score}")
-        
+
         self._history.append({
             "type": "feedback",
             "score": feedback.score,
             "content": feedback.content,
             "timestamp": datetime.now(UTC).isoformat()
         })
-        
+
         return True
-    
+
     def add_subordinate(self, agent_id: str):
         if agent_id not in self.subordinates:
             self.subordinates.append(agent_id)
-    
+
     def get_history(self) -> list[dict]:
         return self._history.copy()
-    
+
     def __repr__(self) -> str:
         return f"<BaseAgent {self.agent_id}: {self.name} ({self.role})>"
 
@@ -217,11 +219,11 @@ class HierarchicalAgent(BaseAgent):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.reports: list[str] = []
-    
+
     def add_report(self, agent_id: str):
         if agent_id not in self.reports:
             self.reports.append(agent_id)
-    
+
     async def aggregate_reports(self) -> DepartmentReport:
         return DepartmentReport(
             department=self.department or "unknown",
@@ -236,8 +238,8 @@ def create_agent(
     agent_id: str,
     name: str,
     role: str,
-    department: Optional[str] = None,
-    manager_id: Optional[str] = None
+    department: str | None = None,
+    manager_id: str | None = None
 ) -> BaseAgent:
     if role in ["ceo", "cto", "cfo", "cro"]:
         return HierarchicalAgent(
@@ -248,7 +250,7 @@ def create_agent(
             manager_id=manager_id,
             model_preference="gemma4:e2b"
         )
-    
+
     return BaseAgent(
         agent_id=agent_id,
         name=name,
