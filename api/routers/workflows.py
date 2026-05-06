@@ -1,11 +1,12 @@
 # api/routers/workflows.py
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import sessionmaker
 
-from db.schema import WorkflowRun, TaskRun, AgentEvent, db_session
+from api.deps import verify_api_key
+from db.schema import AgentEvent, TaskRun, WorkflowRun, db_session
 
-router = APIRouter(prefix="/workflows", tags=["workflows"])
+router = APIRouter(prefix="/workflows", tags=["workflows"], dependencies=[Depends(verify_api_key)])
 
 
 class WorkflowCreate(BaseModel):

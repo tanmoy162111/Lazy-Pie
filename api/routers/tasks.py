@@ -1,9 +1,11 @@
 # api/routers/tasks.py
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import sessionmaker
+
+from api.deps import verify_api_key
 from db.schema import TaskRun, db_session
 
-router = APIRouter(prefix="/tasks", tags=["tasks"])
+router = APIRouter(prefix="/tasks", tags=["tasks"], dependencies=[Depends(verify_api_key)])
 
 
 @router.get("")

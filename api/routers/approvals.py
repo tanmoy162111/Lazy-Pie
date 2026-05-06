@@ -1,11 +1,14 @@
 # api/routers/approvals.py
 import json
-from datetime import datetime, UTC
-from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy.orm import sessionmaker
-from db.schema import WorkflowSignal, WorkflowRun, AgentEvent, db_session
+from datetime import UTC, datetime
 
-router = APIRouter(prefix="/approvals", tags=["approvals"])
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import sessionmaker
+
+from api.deps import verify_api_key
+from db.schema import AgentEvent, WorkflowRun, WorkflowSignal, db_session
+
+router = APIRouter(prefix="/approvals", tags=["approvals"], dependencies=[Depends(verify_api_key)])
 
 
 @router.get("/pending")

@@ -1,13 +1,16 @@
 import json
 import logging
-from fastapi import APIRouter, Request
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
+from pydantic import BaseModel
+
+from api.deps import verify_api_key
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/chat", tags=["chat"])
+router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[Depends(verify_api_key)])
 
 
 class CEOChatRequest(BaseModel):

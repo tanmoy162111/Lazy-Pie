@@ -1,14 +1,17 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, UTC
-from fastapi import APIRouter, Request
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from db.schema import Agent, AgentStatus, DirectiveRecord, TaskRun, db_session
 from sqlalchemy.orm import sessionmaker
 
+from api.deps import verify_api_key
+from db.schema import Agent, AgentStatus, DirectiveRecord, TaskRun, db_session
+
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/agents", tags=["agents"])
+router = APIRouter(prefix="/agents", tags=["agents"], dependencies=[Depends(verify_api_key)])
 
 
 @router.get("/tree")
@@ -74,7 +77,7 @@ async def company_status(request: Request):
     return {"total_agents": total, "active_count": active, "directives_today": directives_today}
 
 
-stream_router = APIRouter(prefix="/stream", tags=["stream"])
+stream_router = APIRouter(prefix="/stream", tags=["stream"], dependencies=[Depends(verify_api_key)])
 
 
 @stream_router.get("/agents")

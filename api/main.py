@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
 
+from config.settings import settings
 from api.routers.agents import router as agents_router
 from api.routers.agents import stream_router
 from api.routers.approvals import router as approvals_router
@@ -104,10 +105,10 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173"],
+        allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
-        allow_headers=["*"],
+        allow_headers=["*", "X-API-Key"],
     )
 
     app.include_router(directives_router)

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,23 @@ class Settings(BaseSettings):
         "embedding": "nomic-embed-text:latest",
         "simple": "smollm2:latest",
     }
+
+    # Issue #2
+    api_secret_key: str = ""
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+    @field_validator("api_secret_key")
+    @classmethod
+    def key_must_be_32_chars(cls, v: str) -> str:
+        if v and len(v) < 32:
+            raise ValueError("API_SECRET_KEY must be at least 32 characters")
+        return v
+
+    # Issue #6
+    scraper_platforms: list[str] = [
+        "remoteok", "weworkremotely", "remotive",
+        "himalayas", "jobicy", "workingnomads",
+    ]
 
     @property
     def model_reasoning(self) -> str:

@@ -1,11 +1,13 @@
-from datetime import datetime, UTC
-from typing import Optional
-from fastapi import APIRouter, HTTPException, Request
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from db.schema import DirectiveRecord, db_session
 from sqlalchemy.orm import sessionmaker
 
-router = APIRouter(prefix="/directives", tags=["directives"])
+from api.deps import verify_api_key
+from db.schema import DirectiveRecord, db_session
+
+router = APIRouter(prefix="/directives", tags=["directives"], dependencies=[Depends(verify_api_key)])
 
 
 class DirectiveCreate(BaseModel):
@@ -39,7 +41,7 @@ async def create_directive(body: DirectiveCreate, request: Request):
 
 
 @router.get("")
-async def list_directives(status: Optional[str] = None, request: Request = None):
+async def list_directives(status: str | None = None, request: Request = None):
     sf: sessionmaker = request.app.state.session_factory
     with db_session(sf) as session:
         query = session.query(DirectiveRecord)

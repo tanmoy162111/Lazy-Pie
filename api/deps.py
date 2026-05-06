@@ -1,27 +1,14 @@
-from collections.abc import Generator
-from db.schema import get_engine, get_session
-from sqlalchemy.orm import Session
+# api/deps.py
+from fastapi import Header, HTTPException
+
+import config.settings as _settings_module
 
 
-_engine = None
-
-
-def get_engine_singleton(db_path: str = "lazy_pie.db"):
-    global _engine
-    if _engine is None:
-        from db.schema import init_db
-        _engine = init_db(db_path=db_path)
-    return _engine
-
-
-def get_db(db_path: str = "lazy_pie.db") -> Generator[Session, None, None]:
-    engine = get_engine_singleton(db_path)
-    session = get_session(engine)
-    try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+async def verify_api_key(
+    x_api_key: str | None = Header(None, alias="X-API-Key"),
+) -> None:
+    secret = _settings_module.settings.api_secret_key
+    if not secret:
+        return   # auth disabled when key not configured (dev/test mode)
+    if x_api_key != secret:
+        raise HTTPException(status_code=403, detail="Invalid API key")

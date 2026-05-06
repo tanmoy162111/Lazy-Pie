@@ -10,6 +10,9 @@ venv/
 .venv
 
 # Node
+dashboard/node_modules/
+dashboard/dist/
+dashboard/dist-ssr/
 portal/node_modules/
 portal/.next/
 portal/out/
