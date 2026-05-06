@@ -1,17 +1,28 @@
-from typing import TypedDict, Literal, Any, Optional, Annotated
-from langgraph.graph import StateGraph, END, START
-from langgraph.graph.message import add_messages
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.types import interrupt, Command
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from langchain_ollama import ChatOllama
-from pydantic import BaseModel, Field
-from datetime import datetime, UTC
+import asyncio
 import logging
+from datetime import UTC, datetime
+from typing import Annotated, Any, TypedDict
 
-from agents.base import HierarchicalAgent, Directive, Task, TaskResult, DepartmentReport, AgentState, Priority, StatusReport, Feedback
-from db.schema import DirectiveRecord, db_session
+import httpx
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_ollama import ChatOllama
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.types import interrupt
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+
+from agents.base import (
+    AgentState,
+    DepartmentReport,
+    Directive,
+    HierarchicalAgent,
+    Priority,
+    StatusReport,
+    Task,
+)
 from config.settings import settings
+from db.schema import DirectiveRecord, db_session
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +52,7 @@ Your responsibilities:
 Company Structure:
 - CEO (You)
 - CTO: Engineering, Product
-- CFO: Finance, Operations  
+- CFO: Finance, Operations
 - CRO: Sales, Marketing
 
 Communication Protocol:
@@ -57,6 +68,21 @@ class ConversationState(TypedDict):
     messages: Annotated[list, add_messages]
     turn_count: int
     directive_ready: bool
+
+
+def _make_llm():
+    return ChatOllama(
+        model=settings.model_reasoning,
+        client_kwargs={"timeout": settings.ollama_timeout},
+    )
+
+
+_llm_retry = retry(
+    retry=retry_if_exception_type((httpx.ConnectError, httpx.ReadTimeout, asyncio.TimeoutError)),
+    wait=wait_exponential(multiplier=1, min=2, max=30),
+    stop=stop_after_attempt(settings.ollama_max_retries),
+    reraise=True,
+)
 
 
 _CLARIFY_PROMPT = """You are the CEO of an AI company. A board member has given you an idea.
@@ -77,9 +103,13 @@ def should_clarify_router(state: ConversationState) -> str:
 
 def build_conversation_graph(checkpointer=None, session_factory=None):
     def clarify(state: ConversationState) -> ConversationState:
-        llm = ChatOllama(model=settings.model_reasoning)
-        messages = state.get("messages", [])
-        question = llm.invoke([SystemMessage(content=_CLARIFY_PROMPT)] + messages)
+        llm = _make_llm()
+
+        @_llm_retry
+        def _invoke():
+            return llm.invoke([SystemMessage(content=_CLARIFY_PROMPT)] + state.get("messages", []))
+
+        question = _invoke()
         answer = interrupt(question.content)
         return {
             "messages": [
@@ -90,9 +120,14 @@ def build_conversation_graph(checkpointer=None, session_factory=None):
         }
 
     def distribute(state: ConversationState) -> ConversationState:
-        llm = ChatOllama(model=settings.model_reasoning)
+        llm = _make_llm()
         messages = state.get("messages", [])
-        directive_msg = llm.invoke([SystemMessage(content=_DISTRIBUTE_PROMPT)] + messages)
+
+        @_llm_retry
+        def _invoke():
+            return llm.invoke([SystemMessage(content=_DISTRIBUTE_PROMPT)] + messages)
+
+        directive_msg = _invoke()
         directive_content = directive_msg.content
 
         if session_factory:
@@ -134,7 +169,7 @@ class CEOAgent(HierarchicalAgent):
             return 0
         with db_session(self._session_factory) as session:
             return session.query(DirectiveRecord).count()
-    
+
     async def _execute(self, task: Task) -> Any:
         if task.title.lower() == "distribute directive":
             return await self._distribute_directive(task)
@@ -144,7 +179,7 @@ class CEOAgent(HierarchicalAgent):
             return self._get_pending_approvals()
         else:
             return {"status": "task executed", "task": task.title}
-    
+
     async def _distribute_directive(self, task: Task) -> dict:
         directive_id = self._persist_directive(task.description, "board")
 
@@ -176,10 +211,10 @@ class CEOAgent(HierarchicalAgent):
                 logger.error(f"Failed to persist directive: {e}")
         self._directive_count += 1
         return self._directive_count
-    
+
     async def _aggregate_reports(self) -> list[DepartmentReport]:
         reports = []
-        
+
         for c_suite_id in self._c_suite:
             report = DepartmentReport(
                 department=c_suite_id.upper(),
@@ -189,29 +224,29 @@ class CEOAgent(HierarchicalAgent):
                 tasks_pending=0
             )
             reports.append(report)
-        
+
         return reports
-    
+
     def _get_pending_approvals(self) -> list[dict]:
         return self._pending_approvals.copy()
-    
+
     async def add_pending_approval(self, item: dict):
         item["created_at"] = datetime.now(UTC).isoformat()
         self._pending_approvals.append(item)
-    
+
     async def approve_item(self, item_id: int, approved: bool) -> dict:
         for item in self._pending_approvals:
             if item.get("id") == item_id:
                 item["approved"] = approved
                 item["approved_at"] = datetime.now(UTC).isoformat()
                 return item
-        
+
         return {"error": "Item not found"}
-    
+
     async def create_directive(self, content: str, source: str = "board") -> Directive:
         directive_id = self._persist_directive(content, source)
         return Directive(id=directive_id, content=content, source=source)
-    
+
     async def get_company_status(self) -> dict:
         return {
             "agent_id": self.agent_id,
@@ -238,7 +273,7 @@ class CEOMessageHandler:
 **Status:** {directive.status}
 **Created:** {directive.created_at.strftime("%Y-%m-%d %H:%M:%S")}
 """
-    
+
     @staticmethod
     def format_status_report(status: StatusReport) -> str:
         emoji = "🟢" if status.status == AgentState.IDLE else "🟡" if status.status == AgentState.ACTIVE else "🔴"
@@ -247,7 +282,7 @@ class CEOMessageHandler:
 {status.message}
 Completed: {status.tasks_completed} | Pending: {status.tasks_pending}
 """
-    
+
     @staticmethod
     def format_department_report(report: DepartmentReport) -> str:
         return f"""## {report.department} Department
@@ -263,29 +298,29 @@ def create_ceo_graph(checkpointer=None):
     def process_directive(state: CompanyState) -> CompanyState:
         directives = state.get("current_directives", [])
         processed = []
-        
+
         for directive in directives:
             processed.append({
                 "id": directive.id,
                 "content": directive.content,
                 "status": "processed"
             })
-        
+
         return {"directive_history": processed}
-    
+
     def aggregate_reports(state: CompanyState) -> CompanyState:
         c_suite = state.get("c_suite_reports", [])
         return {"department_reports": c_suite}
-    
+
     workflow = StateGraph(CompanyState)
-    
+
     workflow.add_node("process_directive", process_directive)
     workflow.add_node("aggregate_reports", aggregate_reports)
-    
+
     workflow.add_edge(START, "process_directive")
     workflow.add_edge("process_directive", "aggregate_reports")
     workflow.add_edge("aggregate_reports", END)
-    
+
     return workflow.compile(checkpointer=checkpointer)
 
 
@@ -310,21 +345,21 @@ async def create_ceo_agent(session_factory=None, db_path: str = "lazy_pie.db") -
 
 if __name__ == "__main__":
     import asyncio
-    
+
     async def main():
         ceo = await create_ceo_agent()
-        
+
         status = await ceo.get_company_status()
         print(f"CEO Status: {status}")
-        
+
         task = Task(
             id=1,
             title="distribute directive",
             description="Build 50 AI agents",
             priority=Priority.HIGH
         )
-        
+
         result = await ceo.execute_task(task)
         print(f"Task Result: {result}")
-    
+
     asyncio.run(main())
