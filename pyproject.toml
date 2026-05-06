@@ -22,6 +22,7 @@ dependencies = [
     "alembic>=1.13",
     "tenacity>=8.2",
     "structlog>=24.0",
+    "feedparser>=6.0",
 ]
 
 [project.optional-dependencies]
