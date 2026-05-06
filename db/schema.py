@@ -1,32 +1,46 @@
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from enum import StrEnum
+
 from sqlalchemy import (
-    create_engine, Column, Integer, String, Text, DateTime,
-    ForeignKey, JSON, Float, Boolean, Enum as SQLEnum, event,
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    event,
+)
+from sqlalchemy import (
+    Enum as SQLEnum,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 from sqlalchemy.pool import StaticPool
-from contextlib import contextmanager
-from datetime import datetime, UTC
-from enum import Enum
-import json
 
 Base = declarative_base()
 
 
-class AgentStatus(str, Enum):
+class AgentStatus(StrEnum):
     ACTIVE = "active"
     IDLE = "idle"
     BUSY = "busy"
     ERROR = "error"
 
 
-class ProjectStatus(str, Enum):
+class ProjectStatus(StrEnum):
     DISCOVERED = "discovered"
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
 
 
-class ProposalStatus(str, Enum):
+class ProposalStatus(StrEnum):
     DRAFT = "draft"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
@@ -37,13 +51,13 @@ class ProposalStatus(str, Enum):
 
 class Department(Base):
     __tablename__ = "departments"
-    
+
     id = Column(Integer, primary_key=True)
     name = Column(String(100), nullable=False, unique=True)
     head_id = Column(Integer, ForeignKey("agents.id"), nullable=True)
     parent_department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
-    
+
     head = relationship("Agent", foreign_keys=[head_id], back_populates="headed_department")
     parent = relationship("Department", remote_side=[id], back_populates="children")
     children = relationship("Department", back_populates="parent")
@@ -52,7 +66,7 @@ class Department(Base):
 
 class Agent(Base):
     __tablename__ = "agents"
-    
+
     id = Column(Integer, primary_key=True)
     agent_id = Column(String(100), nullable=False, unique=True)
     name = Column(String(200), nullable=False)
@@ -64,7 +78,7 @@ class Agent(Base):
     status = Column(SQLEnum(AgentStatus), default=AgentStatus.IDLE)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
-    
+
     current_task_id = Column(Integer, ForeignKey("task_runs.id"), nullable=True)
     last_active_at = Column(DateTime, nullable=True)
 
@@ -76,7 +90,7 @@ class Agent(Base):
 
 class Project(Base):
     __tablename__ = "projects"
-    
+
     id = Column(Integer, primary_key=True)
     title = Column(String(500), nullable=False)
     platform = Column(String(50), nullable=False)
@@ -87,13 +101,13 @@ class Project(Base):
     status = Column(SQLEnum(ProjectStatus), default=ProjectStatus.DISCOVERED)
     discovered_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
-    
+
     proposals = relationship("Proposal", back_populates="project")
 
 
 class Proposal(Base):
     __tablename__ = "proposals"
-    
+
     id = Column(Integer, primary_key=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
     content = Column(Text, nullable=False)
@@ -101,26 +115,26 @@ class Proposal(Base):
     submitted_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
-    
+
     project = relationship("Project", back_populates="proposals")
 
 
 class Skill(Base):
     __tablename__ = "skills"
-    
+
     id = Column(Integer, primary_key=True)
     name = Column(String(200), nullable=False, unique=True)
     description = Column(Text, nullable=True)
     category = Column(String(100), nullable=True)
     acquired_by = Column(Integer, ForeignKey("agents.id"), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
-    
+
     acquired_by_agent = relationship("Agent", foreign_keys=[acquired_by])
 
 
 class LearningLog(Base):
     __tablename__ = "learning_logs"
-    
+
     id = Column(Integer, primary_key=True)
     agent_id = Column(String(100), nullable=False)
     feedback = Column(Text, nullable=False)
@@ -131,7 +145,7 @@ class LearningLog(Base):
 
 class DirectiveRecord(Base):
     __tablename__ = "directives"
-    
+
     id = Column(Integer, primary_key=True)
     content = Column(Text, nullable=False)
     source = Column(String(50), nullable=False)
@@ -142,7 +156,7 @@ class DirectiveRecord(Base):
 
 class Message(Base):
     __tablename__ = "messages"
-    
+
     id = Column(Integer, primary_key=True)
     sender_id = Column(String(100), nullable=False)
     recipient_id = Column(String(100), nullable=False)
@@ -167,6 +181,13 @@ class AgentEvent(Base):
 
 class WorkflowRun(Base):
     __tablename__ = "workflow_runs"
+    __table_args__ = (
+        Index("ix_workflow_runs_state", "state"),
+        CheckConstraint(
+            "state IN ('PENDING','RUNNING','COMPLETED','FAILED','AWAITING_APPROVAL','CANCELLED','RETRY')",
+            name="ck_workflow_runs_state",
+        ),
+    )
 
     id = Column(Integer, primary_key=True)
     workflow_type = Column(String(100), nullable=False)
@@ -188,6 +209,10 @@ class WorkflowRun(Base):
 
 class TaskRun(Base):
     __tablename__ = "task_runs"
+    __table_args__ = (
+        Index("ix_task_runs_state_heartbeat", "state", "worker_heartbeat"),
+        Index("ix_task_runs_workflow_state", "workflow_run_id", "state"),
+    )
 
     id = Column(Integer, primary_key=True)
     workflow_run_id = Column(Integer, ForeignKey("workflow_runs.id"), nullable=False)
@@ -265,8 +290,8 @@ def init_db(engine=None, db_path: str = "lazy_pie.db"):
 def get_session(engine=None, db_path: str = "lazy_pie.db"):
     if engine is None:
         engine = get_engine(db_path)
-    Session = sessionmaker(bind=engine)
-    return Session()
+    session = sessionmaker(bind=engine)
+    return session()
 
 
 @contextmanager

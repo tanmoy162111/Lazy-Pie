@@ -1,26 +1,35 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
 
-from db.schema import init_db, get_engine, prune_agent_events
-from api.routers.directives import router as directives_router
-from api.routers.chat import router as chat_router
-from api.routers.agents import router as agents_router, stream_router
-from api.routers.logs import router as logs_router
-from api.routers.workflows import router as workflows_router
-from api.routers.tasks import router as tasks_router
+from api.routers.agents import router as agents_router
+from api.routers.agents import stream_router
 from api.routers.approvals import router as approvals_router
+from api.routers.chat import router as chat_router
+from api.routers.directives import router as directives_router
+from api.routers.logs import router as logs_router
+from api.routers.tasks import router as tasks_router
+from api.routers.workflows import router as workflows_router
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
+from db.schema import get_engine, init_db, prune_agent_events
 
 logger = logging.getLogger(__name__)
 
 
 def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     engine = get_engine(db_path)
-    init_db(engine)
+    # Run Alembic migrations before init_db for non-memory databases
+    if db_path != ":memory:":
+        cfg = AlembicConfig("alembic.ini")
+        cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_path}")
+        alembic_command.upgrade(cfg, "head")
+    init_db(engine)   # still called — handles :memory: test case via create_all
     session_factory = sessionmaker(bind=engine)
 
     @asynccontextmanager
@@ -38,7 +47,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
         # CEO agent (non-orchestrator chat path)
         if db_path != ":memory:":
             try:
-                from agents.ceo import create_ceo_agent, build_conversation_graph
+                from agents.ceo import build_conversation_graph, create_ceo_agent
                 ceo = await create_ceo_agent(db_path=db_path)
                 ceo.conversation_graph = build_conversation_graph(
                     checkpointer=ceo.checkpointer,
@@ -74,6 +83,13 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
 
         reaper_task.cancel()
         watcher_task.cancel()
+        await asyncio.gather(reaper_task, watcher_task, return_exceptions=True)
+        if app.state.ceo_agent is not None:
+            await app.state.ceo_agent.close()
+        for agent in registry.values():
+            close = getattr(agent, "close", None)
+            if close is not None:
+                await close()
 
     app = FastAPI(title="Lazy Pie API", lifespan=lifespan)
 
