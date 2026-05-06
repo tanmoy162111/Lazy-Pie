@@ -1,7 +1,6 @@
 # orchestrator/company_orchestrator.py
 import asyncio
 import json
-import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -12,7 +11,6 @@ from sqlalchemy.orm import sessionmaker
 from agents.base import BaseAgent, TaskResult
 from db.schema import AgentEvent, TaskRun, WorkflowRun, db_session
 
-logger = logging.getLogger(__name__)
 log = structlog.get_logger()
 
 

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 
 from config.settings import settings
 from api.routers.agents import router as agents_router
@@ -24,8 +24,6 @@ from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from db.schema import get_engine, init_db, prune_agent_events
 
-logger = logging.getLogger(__name__)
-
 _PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -35,6 +33,7 @@ def _configure_structlog():
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso"),
+            structlog.processors.ExceptionRenderer(),
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
@@ -43,17 +42,28 @@ def _configure_structlog():
     )
 
 
-class RequestIDMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request, call_next):
+class RequestIDMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
         rid = str(uuid.uuid4())
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=rid)
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = rid
-        return response
+
+        async def send_with_rid(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).append("X-Request-ID", rid)
+            await send(message)
+
+        await self.app(scope, receive, send_with_rid)
 
 
 _configure_structlog()
+log = structlog.get_logger()
 
 
 def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
@@ -74,7 +84,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
                 try:
                     prune_agent_events(session_factory)
                 except Exception as e:
-                    logger.warning(f"prune error: {e}")
+                    log.warning("prune_error", error=str(e))
 
         asyncio.create_task(prune_loop())
 
@@ -89,7 +99,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
                 )
                 app.state.ceo_agent = ceo
             except Exception as e:
-                logger.warning(f"CEO agent init failed: {e}")
+                log.warning("ceo_agent_init_failed", error=str(e))
                 app.state.ceo_agent = None
         else:
             app.state.ceo_agent = None
@@ -104,7 +114,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
                 if isinstance(group, dict):
                     registry.update(group)
         except Exception as e:
-            logger.warning(f"bootstrap_agents failed (orchestrator runs with empty registry): {e}")
+            log.warning("bootstrap_agents_failed", error=str(e))
 
         orchestrator = CompanyOrchestrator(session_factory=session_factory, agent_registry=registry)
         await orchestrator.resume_incomplete_workflows()
@@ -140,6 +150,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*", "X-API-Key"],
+        expose_headers=["X-Request-ID"],
     )
 
     app.include_router(directives_router)
@@ -150,8 +161,6 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.include_router(workflows_router)
     app.include_router(tasks_router)
     app.include_router(approvals_router)
-
-    log = structlog.get_logger()
 
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
