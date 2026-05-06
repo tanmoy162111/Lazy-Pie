@@ -5,6 +5,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
+import structlog
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
@@ -12,6 +13,7 @@ from agents.base import BaseAgent, TaskResult
 from db.schema import AgentEvent, TaskRun, WorkflowRun, db_session
 
 logger = logging.getLogger(__name__)
+log = structlog.get_logger()
 
 
 class CompanyOrchestrator:
@@ -72,6 +74,7 @@ class CompanyOrchestrator:
                 return None
 
             task_id = row[0]
+            structlog.contextvars.bind_contextvars(task_id=task_id, workflow_run_id=workflow_run_id)
             session.add(AgentEvent(
                 agent_id="orchestrator",
                 event_type="task.assigned",
@@ -90,7 +93,7 @@ class CompanyOrchestrator:
         with db_session(self._session_factory) as session:
             task = session.query(TaskRun).filter_by(id=task_run_id).first()
             if task is None:
-                logger.warning(f"handle_result: task {task_run_id} not found")
+                log.warning("handle_result: task not found", task_run_id=task_run_id)
                 return
 
             if result.success:
@@ -153,7 +156,7 @@ class CompanyOrchestrator:
                 ).update({"state": "PENDING", "worker_id": None, "worker_heartbeat": None})
             workflow_count = len(incomplete)  # capture while inside session
 
-        logger.info(f"resume_incomplete_workflows: {workflow_count} workflows, {count} tasks re-queued")
+        log.info("resume_incomplete_workflows", workflow_count=workflow_count, tasks_requeued=count)
 
     async def _call_llm(self, agent: BaseAgent, prompt: str) -> str:
         async with self._llm_semaphore:
@@ -189,9 +192,9 @@ class CompanyOrchestrator:
                             event_metadata={"task_id": task.id},
                         ))
                     if stale:
-                        logger.info(f"reaper_loop: reset {len(stale)} stale tasks")
+                        log.info("reaper_loop: reset stale tasks", count=len(stale))
             except Exception as e:
-                logger.warning(f"reaper_loop error: {e}")
+                log.warning("reaper_loop error", error=str(e))
 
     async def approval_watcher(self, check_interval: int = 300) -> None:
         while True:
@@ -225,4 +228,4 @@ class CompanyOrchestrator:
                                     event_metadata={"workflow_id": wf.id},
                                 ))
             except Exception as e:
-                logger.warning(f"approval_watcher error: {e}")
+                log.warning("approval_watcher error", error=str(e))

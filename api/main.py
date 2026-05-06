@@ -1,12 +1,15 @@
 import asyncio
 import logging
 import pathlib
+import uuid
 from contextlib import asynccontextmanager
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import sessionmaker
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from config.settings import settings
 from api.routers.agents import router as agents_router
@@ -24,6 +27,33 @@ from db.schema import get_engine, init_db, prune_agent_events
 logger = logging.getLogger(__name__)
 
 _PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def _configure_structlog():
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso"),
+            structlog.processors.JSONRenderer(),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
+        context_class=dict,
+        logger_factory=structlog.PrintLoggerFactory(),
+    )
+
+
+class RequestIDMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        rid = str(uuid.uuid4())
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(request_id=rid)
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = rid
+        return response
+
+
+_configure_structlog()
 
 
 def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
@@ -103,6 +133,7 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.state.ceo_agent = None
     app.state.orchestrator = None
 
+    app.add_middleware(RequestIDMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -120,9 +151,12 @@ def create_app(db_path: str = "lazy_pie.db") -> FastAPI:
     app.include_router(tasks_router)
     app.include_router(approvals_router)
 
+    log = structlog.get_logger()
+
     @app.exception_handler(Exception)
     async def generic_handler(request: Request, exc: Exception):
-        return JSONResponse(status_code=500, content={"error": str(exc)})
+        log.error("unhandled_exception", exc_type=type(exc).__name__, exc_info=True)
+        return JSONResponse(status_code=500, content={"error": "Internal server error"})
 
     @app.get("/health")
     async def health():
