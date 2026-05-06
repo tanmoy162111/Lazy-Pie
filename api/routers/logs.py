@@ -2,16 +2,15 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import sessionmaker
 
 import config.settings as _settings_module
-from api.deps import verify_api_key
 from db.schema import AgentEvent, db_session
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/stream", tags=["stream"], dependencies=[Depends(verify_api_key)])
+router = APIRouter(prefix="/stream", tags=["stream"])
 
 KEEPALIVE_INTERVAL = 15  # seconds
 POLL_INTERVAL = 0.5       # seconds
@@ -22,10 +21,12 @@ async def stream_logs(
     request: Request,
     api_key: str | None = Query(None),   # SSE fallback
 ):
-    # Validate query-param key for SSE clients that can't set headers
+    # Auth: accept X-API-Key header OR ?api_key= query param (SSE fallback)
     secret = _settings_module.settings.api_secret_key
-    if secret and api_key != secret:
-        if not request.headers.get("X-API-Key"):
+    if secret:
+        header_key = request.headers.get("X-API-Key")
+        effective_key = header_key or api_key
+        if effective_key != secret:
             raise HTTPException(status_code=403, detail="Invalid API key")
 
     sf: sessionmaker = request.app.state.session_factory
